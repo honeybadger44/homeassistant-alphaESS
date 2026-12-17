@@ -1,7 +1,7 @@
 {
   "charge": {
-    "name": "Start temporary charge",
-    "description": "Disabled in the read-only hybrid milestone. Use the AlphaESS app; this action sends no battery command.",
+    "name": "Start immediate charge",
+    "description": "Send a one-off portal charge with power, duration and target SOC. Does not rewrite schedules or working mode. Checks portal dispatch afterward; HTTP acceptance alone is not activation.",
     "fields": {
       "config_entry_id": {
         "name": "Integration entry",
@@ -14,7 +14,7 @@
       },
       "power": {
         "name": "Battery power",
-        "description": "Whole watts, 1\u20135000 W software test cap; master/pair scope requires commissioning.",
+        "description": "Battery power in whole watts; 5000 W software cap. Discharge power is not a promised net grid export.",
         "selector": {
           "number": {
             "min": 1,
@@ -27,12 +27,12 @@
       },
       "duration": {
         "name": "Duration",
-        "description": "Minutes in 15-minute steps. Window starts at the next quarter hour.",
+        "description": "Whole minutes from now; no quarter-hour scheduling.",
         "selector": {
           "number": {
-            "min": 15,
+            "min": 1,
             "max": 720,
-            "step": 15,
+            "step": 1,
             "unit_of_measurement": "min",
             "mode": "box"
           }
@@ -53,8 +53,8 @@
     }
   },
   "discharge": {
-    "name": "Start temporary discharge",
-    "description": "Disabled in the read-only hybrid milestone. Use the AlphaESS app; this action sends no battery command.",
+    "name": "Start immediate discharge",
+    "description": "Send a one-off portal discharge with power, duration and target SOC. Does not rewrite schedules or working mode. Checks portal dispatch afterward; HTTP acceptance alone is not activation.",
     "fields": {
       "config_entry_id": {
         "name": "Integration entry",
@@ -67,7 +67,7 @@
       },
       "power": {
         "name": "Battery power",
-        "description": "Whole watts, 1\u20135000 W software test cap; master/pair scope requires commissioning.",
+        "description": "Battery power in whole watts; 5000 W software cap. Discharge power is not a promised net grid export.",
         "selector": {
           "number": {
             "min": 1,
@@ -80,12 +80,12 @@
       },
       "duration": {
         "name": "Duration",
-        "description": "Minutes in 15-minute steps. Window starts at the next quarter hour.",
+        "description": "Whole minutes from now; no quarter-hour scheduling.",
         "selector": {
           "number": {
-            "min": 15,
+            "min": 1,
             "max": 720,
-            "step": 15,
+            "step": 1,
             "unit_of_measurement": "min",
             "mode": "box"
           }
@@ -106,8 +106,8 @@
     }
   },
   "cancel": {
-    "name": "Cancel temporary action",
-    "description": "Disabled in the read-only hybrid milestone. Use the AlphaESS app; this action sends no battery command.",
+    "name": "Stop charge or discharge",
+    "description": "Alias for Stop. Sends Standby only for an immediate charge/discharge, then checks release. Does not change working mode or cancel a VPP dispatch.",
     "fields": {
       "config_entry_id": {
         "name": "Integration entry",
@@ -122,7 +122,7 @@
   },
   "preview": {
     "name": "Preview temporary action",
-    "description": "Returns read-only status. No schedule payload, requests or writes are sent.",
+    "description": "Return the exact immediate request without sending it.",
     "fields": {
       "action": {
         "name": "Action",
@@ -147,7 +147,7 @@
       },
       "power": {
         "name": "Battery power",
-        "description": "Whole watts, 1\u20135000 W software test cap; master/pair scope requires commissioning.",
+        "description": "Battery power in whole watts; 5000 W software cap. Discharge power is not a promised net grid export.",
         "selector": {
           "number": {
             "min": 1,
@@ -160,12 +160,12 @@
       },
       "duration": {
         "name": "Duration",
-        "description": "Minutes in 15-minute steps. Window starts at the next quarter hour.",
+        "description": "Whole minutes from now; no quarter-hour scheduling.",
         "selector": {
           "number": {
-            "min": 15,
+            "min": 1,
             "max": 720,
-            "step": 15,
+            "step": 1,
             "unit_of_measurement": "min",
             "mode": "box"
           }
@@ -180,6 +180,21 @@
             "max": 100,
             "unit_of_measurement": "%",
             "mode": "box"
+          }
+        }
+      }
+    }
+  },
+  "stop": {
+    "name": "Stop charge or discharge",
+    "description": "Stop an immediate charge/discharge with Standby and check release. No working-mode or schedule changes; VPP dispatch is refused.",
+    "fields": {
+      "config_entry_id": {
+        "name": "Integration entry",
+        "description": "Optional when exactly one AlphaESS System entry is loaded.",
+        "selector": {
+          "config_entry": {
+            "integration": "alphaess_system"
           }
         }
       }

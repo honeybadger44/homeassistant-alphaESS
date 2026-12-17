@@ -1,4 +1,4 @@
-"""Official signed Open API only, serialized and paced without write retries.
+"""Read-only official Open API, serialized and paced.
 
 Derived from the audited personal Open API prototype; field mappings originate
 in CharlesGillanders/alphaess-openAPI and homeassistant-alphaESS (MIT).
@@ -15,14 +15,14 @@ from weakref import WeakKeyDictionary
 import aiohttp
 
 BASE = "https://openapi.alphaess.com/api/"
-READS = {"getEssList", "getLastPowerData", "getOneDateEnergyBySn", "getTimeChargeBySn"}
+READS = {"getEssList", "getLastPowerData", "getOneDateEnergyBySn"}
 _GATES = WeakKeyDictionary()
 
 
 class ApiError(Exception):
-    def __init__(self, message, code=None, unknown=False):
+    def __init__(self, message, code=None):
         super().__init__(message)
-        self.code, self.unknown = code, unknown
+        self.code = code
 
 
 class Gate:
@@ -48,9 +48,8 @@ class ApiClient:
     def blocked(self):
         return self.gate.blocked
 
-    async def call(self, endpoint, params, *, not_after=None):
-        write = endpoint == "setTimeChargeBySn"
-        if not write and endpoint not in READS:
+    async def call(self, endpoint, params):
+        if endpoint not in READS:
             raise ApiError("Unsupported endpoint")
         async with self.gate.lock:
             if self.blocked:
@@ -60,8 +59,6 @@ class ApiClient:
             delay = self.gate.next_at - self.clock()
             if delay > 0:
                 await self.sleep(delay)
-            if not_after is not None and self.clock() > not_after:
-                raise ApiError("Calculated start time passed while waiting; preview a new action")
             timestamp = str(int(self.clock()))
             headers = {
                 "appId": self.app_id,
@@ -71,12 +68,12 @@ class ApiClient:
             }
             try:
                 async with self.session.request(
-                    "POST" if write else "GET",
+                    "GET",
                     BASE + endpoint,
                     headers=headers,
                     allow_redirects=False,
                     timeout=aiohttp.ClientTimeout(total=25),
-                    **({"json": params} if write else {"params": params}),
+                    params=params,
                 ) as response:
                     if response.status == 429:
                         retry = response.headers.get("Retry-After", "60")
@@ -93,13 +90,13 @@ class ApiClient:
                     if response.status in (401, 403):
                         self.gate.blocked = True
                     if not 200 <= response.status < 300:
-                        raise ApiError(f"API HTTP {response.status}", unknown=write)
+                        raise ApiError(f"API HTTP {response.status}")
                     raw = await response.read()
                     if len(raw) > 4_194_304:
-                        raise ApiError("Unexpected response size", unknown=write)
+                        raise ApiError("Unexpected response size")
                     body = json.loads(raw)
                     if not isinstance(body, dict) or type(body.get("code")) is not int:
-                        raise ApiError("Unexpected API envelope", unknown=write)
+                        raise ApiError("Unexpected API envelope")
                     code = body["code"]
                     if code in (6007, 6009, 6010, 6012):
                         self.gate.blocked = True
@@ -112,6 +109,6 @@ class ApiClient:
                     return {"code": code, "data": body.get("data")}
             except (aiohttp.ClientError, TimeoutError, ValueError, UnicodeError):
                 self.gate.next_at = max(self.gate.next_at, self.clock() + 60)
-                raise ApiError("Request failed; outcome unknown for writes; not retried", unknown=write) from None
+                raise ApiError("API read failed; not retried") from None
             finally:
                 self.gate.next_at = max(self.gate.next_at, self.clock() + 15)

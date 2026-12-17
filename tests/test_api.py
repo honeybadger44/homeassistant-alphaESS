@@ -52,15 +52,6 @@ async def test_signed_requests_shared_pacing_and_redirects_disabled():
     assert len(kwargs["headers"]["sign"]) == 128
 
 
-async def test_write_error_is_sanitized_and_never_retried():
-    session = Session({"code": 6008, "msg": "secret or private data"})
-    api = ApiClient(session, "app", "secret")
-    with pytest.raises(ApiError, match="6008") as error:
-        await api.call("setTimeChargeBySn", {"sysSn": "M"})
-    assert "secret" not in str(error.value)
-    assert len(session.calls) == 1
-
-
 async def test_http_rate_limit_blocks_next_request_without_retry():
     session = Session()
     session.response.status = 429
@@ -72,26 +63,10 @@ async def test_http_rate_limit_blocks_next_request_without_retry():
     assert len(session.calls) == 1
 
 
-async def test_queued_start_that_missed_its_window_is_not_sent():
+async def test_openapi_has_no_schedule_read_or_write_capability():
     session = Session()
-    api = ApiClient(session, "app", "secret", clock=lambda: 1000)
-    with pytest.raises(ApiError, match="start time"):
-        await api.call("setTimeChargeBySn", {"sysSn": "M"}, not_after=999)
+    api = ApiClient(session, "app", "secret")
+    for endpoint in ("setTimeChargeBySn", "getTimeChargeBySn"):
+        with pytest.raises(ApiError, match="Unsupported"):
+            await api.call(endpoint, {"sysSn": "M"})
     assert not session.calls
-
-
-async def test_follower_binding_failure_does_not_block_master_cleanup():
-    now = [1000]
-
-    async def sleep(seconds):
-        now[0] += seconds
-
-    session = Session({"code": 6005, "data": None})
-    api = ApiClient(session, "app", "secret", clock=lambda: now[0], sleep=sleep)
-    with pytest.raises(ApiError):
-        await api.call("getLastPowerData", {"sysSn": "FOLLOWER"})
-    assert not api.blocked
-    session.response.body = {"code": 200, "data": {}}
-    await api.call("getTimeChargeBySn", {"sysSn": "MASTER"})
-    await api.call("setTimeChargeBySn", {"sysSn": "MASTER"})
-    assert len(session.calls) == 3

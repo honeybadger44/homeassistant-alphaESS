@@ -56,30 +56,6 @@ async def test_reconfigure_adds_portal_credentials_without_replacing_existing_en
     assert "app_id" not in updates
 
 
-async def test_all_control_services_reject_even_if_runtime_controller_is_live():
-    from homeassistant.exceptions import HomeAssistantError
-
-    from custom_components.alphaess_system.actions import execute
-
-    runtime = SimpleNamespace(
-        controller=SimpleNamespace(start=AsyncMock(), cancel=AsyncMock()), coordinator=MagicMock()
-    )
-    for action in ("charge", "discharge", "cancel"):
-        with pytest.raises(HomeAssistantError, match="read-only"):
-            await execute(runtime, action)
-    runtime.controller.start.assert_not_awaited()
-    runtime.controller.cancel.assert_not_awaited()
-
-
-async def test_legacy_journal_remains_visible_but_cannot_run_commands():
-    from custom_components.alphaess_system.portal_monitor import ReadOnlyController
-
-    controller = ReadOnlyController({"phase": "accepted", "action": "charge"})
-    assert controller.state == "legacy_action_needs_review"
-    assert not hasattr(controller, "tick") and not hasattr(controller, "start")
-    assert ReadOnlyController(invalid=True).state == "legacy_action_needs_review"
-
-
 async def test_portal_diagnostics_use_normalized_fields_not_saved_credentials():
     from custom_components.alphaess_system.diagnostics import async_get_config_entry_diagnostics
 
@@ -162,42 +138,6 @@ async def test_startup_keeps_openapi_loaded_when_portal_refresh_fails():
     assert events == ["entities", "portal_background"]
 
 
-async def test_preview_has_no_schedule_payload_or_serials():
-    from custom_components.alphaess_system.actions import register
-
-    hass = MagicMock()
-    hass.services.has_service.return_value = False
-    hass.data = {"alphaess_system": {"entry": SimpleNamespace(controller=SimpleNamespace(state="read_only"))}}
-    register(hass)
-    handler = next(c.args[2] for c in hass.services.async_register.call_args_list if c.args[1] == "preview")
-    result = await handler(SimpleNamespace(data={"action": "charge"}))
-    assert result["state"] == "read_only" and "request" not in result
-
-
-async def test_malformed_legacy_journal_does_not_prevent_monitoring_setup():
-    from custom_components.alphaess_system import async_setup_entry
-
-    entry = SimpleNamespace(
-        data={"app_id": "app", "app_secret": "test-secret", "master": "M", "follower": "F"},
-        entry_id="entry",
-        options={},
-    )
-    hass = MagicMock()
-    hass.data = {}
-    hass.async_add_executor_job = AsyncMock(side_effect=IndexError("corrupt empty period list"))
-    hass.config_entries.async_forward_entry_setups = AsyncMock()
-    with (
-        patch("custom_components.alphaess_system.async_get_clientsession"),
-        patch("custom_components.alphaess_system.ApiClient"),
-        patch("custom_components.alphaess_system.Coordinator") as official,
-        patch("custom_components.alphaess_system.ir.async_create_issue") as repair,
-    ):
-        official.return_value.async_refresh = AsyncMock()
-        assert await async_setup_entry(hass, entry)
-    assert hass.data["alphaess_system"]["entry"].controller.state == "legacy_action_needs_review"
-    repair.assert_called_once()
-
-
 async def test_portal_auth_failure_starts_portal_reauth_only_once():
     from homeassistant.helpers.update_coordinator import UpdateFailed
 
@@ -261,10 +201,40 @@ async def test_failed_portal_setup_reports_safe_stage_and_reason():
     flow = Flow()
     flow.hass, flow.context = MagicMock(), {}
     flow._get_reconfigure_entry = MagicMock(return_value=entry)
-    with patch("custom_components.alphaess_system.config_flow.PortalClient") as cls, patch("custom_components.alphaess_system.config_flow.async_get_clientsession"):
+    with (
+        patch("custom_components.alphaess_system.config_flow.PortalClient") as cls,
+        patch("custom_components.alphaess_system.config_flow.async_get_clientsession"),
+    ):
         cls.return_value.stage = "region discovery"
         cls.return_value.discover_site = AsyncMock(side_effect=PortalError("Portal region endpoint is not trusted"))
-        result = await flow.async_step_reconfigure({"portal_username": "private@example.invalid", "portal_password": "private-password"})
+        result = await flow.async_step_reconfigure(
+            {"portal_username": "private@example.invalid", "portal_password": "private-password"}
+        )
     assert result["description_placeholders"]["portal_stage"] == "region discovery"
     assert result["description_placeholders"]["portal_error"] == "Portal region endpoint is not trusted"
     assert "private-password" not in str(result) and "private@example.invalid" not in str(result)
+
+
+async def test_settings_outage_does_not_discard_fresh_dispatch_needed_for_stop():
+    from custom_components.alphaess_system.portal import PortalError
+    from custom_components.alphaess_system.portal_monitor import PortalMonitor
+
+    client = SimpleNamespace(
+        discover_site=AsyncMock(return_value="home"),
+        read_status=AsyncMock(return_value={"power": {"dispatching": True, "soc": 50}}),
+        read_settings=AsyncMock(side_effect=PortalError("Portal HTTP 503")),
+    )
+    monitor = PortalMonitor(MagicMock(), MagicMock(), client)
+    result = await monitor.async_control_snapshot()
+    assert result["dispatching"] is True and result["working_mode"] is None
+    assert monitor.settings_error == "Portal HTTP 503"
+
+
+def test_buttons_subscribe_to_portal_independent_of_openapi():
+    from custom_components.alphaess_system.button import Action
+
+    portal = MagicMock()
+    portal.entry = SimpleNamespace(data={"master": "M", "follower": "F"})
+    runtime = SimpleNamespace(portal=portal, coordinator=MagicMock(), controller=SimpleNamespace(can_start=True))
+    entity = Action(runtime, "charge", "Start Charge")
+    assert entity.coordinator is portal and entity.available

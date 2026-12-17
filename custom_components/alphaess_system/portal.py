@@ -1,8 +1,8 @@
-"""Read-only private portal transport, with persistent sessions and bounded reads.
+"""Private portal transport with persistent sessions and bounded reads.
 
 Login framing follows funkmaster-dan/ha-alphaess-portal (MIT); independently
 implemented with scoped headers, session persistence and two-member matching.
-No device-control endpoint is exposed by this module.
+Only native immediate dispatch is writable; no schedules or settings writes.
 """
 
 import asyncio
@@ -28,9 +28,10 @@ MAX_BODY = 262_144
 class PortalError(Exception):
     """Safe to display, never includes server bodies, paths or credentials."""
 
-    def __init__(self, message, *, auth=False, rate=False):
+    def __init__(self, message, *, auth=False, rate=False, unknown=False):
         super().__init__(message)
         self.auth, self.rate = auth, rate
+        self.unknown = unknown
 
 
 def _endpoint(value):
@@ -137,7 +138,7 @@ def working_mode(raw):
 
 
 class PortalClient:
-    """One serialized session; the only POSTs are login and session refresh."""
+    """One serialized session for reads, authentication and explicit immediate controls."""
 
     def __init__(
         self,
@@ -161,7 +162,7 @@ class PortalClient:
         self.blocked = False
         self.stage = "region discovery"
 
-    async def _json(self, method, url, *, bearer=None, **kwargs):
+    async def _json(self, method, url, *, bearer=None, control=False, **kwargs):
         if self.clock() < self._retry_at:
             raise PortalError("Portal rate limit cooldown is active", rate=True)
         if self.clock() < self._next_at:
@@ -187,21 +188,31 @@ class PortalClient:
                 if response.status in (401, 403):
                     raise PortalError("Portal authentication rejected; reconfigure portal login", auth=True)
                 if not 200 <= response.status < 300:
-                    raise PortalError(f"Portal request failed (HTTP {response.status})")
+                    raise PortalError(
+                        f"Portal request failed (HTTP {response.status})", unknown=control and response.status >= 500
+                    )
                 body = bytearray()
                 while chunk := await response.content.read(16384):
                     body.extend(chunk)
                     if len(body) > MAX_BODY:
-                        raise PortalError("Portal response is too large")
+                        raise PortalError("Portal response is too large", unknown=control)
+                if control and not body:
+                    return None
                 try:
                     value = json.loads(body)
                 except (ValueError, UnicodeError):
-                    raise PortalError("Portal response is invalid") from None
+                    raise PortalError("Portal response is invalid", unknown=control) from None
+                if control:
+                    if value is None or value == {}:
+                        return None
+                    raise PortalError(
+                        "Portal control returned an unexpected response; check dispatch state", unknown=True
+                    )
                 if not isinstance(value, (dict, list)):
                     raise PortalError("Portal response is invalid")
                 return value
         except (aiohttp.ClientError, TimeoutError):
-            raise PortalError("Portal connection unavailable") from None
+            raise PortalError("Portal connection unavailable", unknown=control) from None
         finally:
             # Bounded setup reads may be one second apart. Normal polling is 5 min.
             self._next_at = self.clock() + 1
@@ -331,3 +342,34 @@ class PortalClient:
         if not isinstance(value, dict):
             raise PortalError("Portal settings response is invalid")
         return value
+
+    async def send_control(self, site, request):
+        """One native immediate request; never retries a control POST."""
+        from .dispatch import build_request
+
+        identity = _site(site)
+        if request != {"strategy": "Standby"}:
+            if not isinstance(request, dict) or request.get("strategy") not in ("Charge", "Discharge"):
+                raise ValueError("Unsupported portal control")
+            expected = build_request(
+                request["strategy"].lower(), request.get("power"), request.get("duration"), request.get("targetSoc")
+            )
+            if request != expected:
+                raise ValueError("Unsupported portal control fields")
+        async with self._lock:
+            if self.blocked:
+                raise PortalError("Portal authentication needs reconfiguration", auth=True)
+            await self._authenticate()
+            self.stage = "immediate control"
+            try:
+                return await self._json(
+                    "POST",
+                    self.session_data["endpoint"] + f"/internal/v1/sites/{identity}/charge-control",
+                    bearer=self.session_data["access_token"],
+                    control=True,
+                    json=request,
+                )
+            except PortalError as err:
+                if err.auth:
+                    self.blocked = True
+                raise

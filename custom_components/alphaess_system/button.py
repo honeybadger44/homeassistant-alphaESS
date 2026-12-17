@@ -16,7 +16,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
             for key, name in (
                 ("charge", "Start Charge"),
                 ("discharge", "Start Discharge"),
-                ("cancel", "Cancel Temporary Action"),
+                ("cancel", "Stop Charge or Discharge"),
             )
         ]
     )
@@ -26,12 +26,12 @@ class Action(SystemEntity, ButtonEntity):
     _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(self, runtime, key, name):
-        super().__init__(runtime.coordinator, key, name)
+        super().__init__(runtime.portal if runtime.portal is not None else runtime.coordinator, key, name)
         self.runtime = runtime
 
     @property
     def available(self):
-        return False  # Preserve identities without exposing the old schedule writer.
+        return self.runtime.controller.can_stop if self.key == "cancel" else self.runtime.controller.can_start
 
     async def async_press(self):
         await execute(self.runtime, self.key)

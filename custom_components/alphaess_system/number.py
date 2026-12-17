@@ -10,7 +10,7 @@ from .entity import SystemEntity
 from .model import DOMAIN
 
 INPUTS = {
-    "duration": ("Duration", "min", 15, 720, 15),
+    "duration": ("Duration", "min", 1, 720, 1),
     "charge_power": ("Charge Power", "W", 1, 5000, 1),
     "discharge_power": ("Discharge Power", "W", 1, 5000, 1),
     "charge_soc": ("Charge Target SOC", "%", 10, 100, 1),
@@ -36,7 +36,7 @@ class Input(SystemEntity, NumberEntity):
 
     @property
     def available(self):
-        return False  # Retained for upgrade identity; controls return in a later milestone.
+        return True  # Local inputs do not depend on either cloud connection.
 
     @property
     def native_value(self):
@@ -48,9 +48,8 @@ class Input(SystemEntity, NumberEntity):
             or not math.isfinite(value)
             or value != int(value)
             or not self.native_min_value <= value <= self.native_max_value
-            or (self.key == "duration" and value % 15)
         ):
-            raise HomeAssistantError("Choose a whole value within the input limits; duration uses 15-minute steps")
+            raise HomeAssistantError("Choose a whole value within the input limits")
         self.runtime.settings[self.key] = int(value)
-        self.hass.config_entries.async_update_entry(self.coordinator.entry, options=dict(self.runtime.settings))
+        self.hass.config_entries.async_update_entry(self.coordinator.entry, options={**self.coordinator.entry.options, **self.runtime.settings})
         self.async_write_ha_state()

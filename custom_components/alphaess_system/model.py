@@ -1,7 +1,6 @@
-"""Units, aggregation and periodic windows, without HA or network side effects."""
+"""Units and aggregation, without HA or network side effects."""
 
 import math
-from datetime import UTC, timedelta
 
 DOMAIN = "alphaess_system"
 ROLES = ("master", "follower")
@@ -52,54 +51,3 @@ def aggregate(units, capacities, scope, today):
             values.append(value if value is not None and value >= 0 else None)
         result[name] = complete_sum(values) if scope == "sum" else values[0]
     return result
-
-
-def build_schedule(serial, action, power, duration, soc, now):
-    """Next quarter-hour window; explicit disabled opposite period, no fillers."""
-    if action not in ("charge", "discharge"):
-        raise ValueError("Choose charge or discharge")
-    if type(power) is not int or not 1 <= power <= 5000:
-        raise ValueError("Power must be whole watts, 1–5000 W (software test cap)")
-    if type(duration) is not int or not 15 <= duration <= 720 or duration % 15:
-        raise ValueError("Duration must be 15–720 minutes in 15-minute steps")
-    if numeric(soc) is None or not 10 <= soc <= 100:
-        raise ValueError("Target SOC must be 10–100%")
-    if now.tzinfo is None:
-        raise ValueError("A timezone-aware local time is required")
-    start = now.replace(second=0, microsecond=0) + timedelta(minutes=15 - now.minute % 15)
-    end = start + timedelta(minutes=duration)
-    # A UTC-offset change makes local wall-clock duration ambiguous. Refuse
-    # such windows rather than sending a different duration to the inverter.
-    if start.utcoffset() != end.utcoffset():
-        raise ValueError("Window crosses a daylight-saving change; choose a shorter duration")
-    active = {
-        "beginTime": start.strftime("%H:%M"),
-        "endTime": end.strftime("%H:%M"),
-        "chargePower": power,
-        "chargeLimit": soc,
-    }
-    other_end = end + timedelta(minutes=15)
-    for value in (start, end, other_end):
-        real = value.astimezone(UTC).astimezone(value.tzinfo)
-        if (
-            real.replace(tzinfo=None) != value.replace(tzinfo=None)
-            or value.replace(fold=0).utcoffset() != value.replace(fold=1).utcoffset()
-        ):
-            raise ValueError("Window contains an ambiguous or nonexistent daylight-saving time")
-    if end.utcoffset() != other_end.utcoffset():
-        raise ValueError("Window crosses a daylight-saving change")
-    inactive = {
-        "beginTime": end.strftime("%H:%M"),
-        "endTime": other_end.strftime("%H:%M"),
-        "chargePower": power,
-        "chargeLimit": 10 if action == "charge" else 100,
-    }
-    payload = {
-        "sysSn": serial,
-        "executeCycleType": 0,
-        "gridChargeCycle": int(action == "charge"),
-        "ctrDisCycle": int(action == "discharge"),
-        "chargeTimeList": [active if action == "charge" else inactive],
-        "dischargeTimeList": [active if action == "discharge" else inactive],
-    }
-    return {"start": start, "end": end, "payload": payload}

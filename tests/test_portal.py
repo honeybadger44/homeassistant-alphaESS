@@ -106,7 +106,12 @@ async def test_expired_token_rotates_once_under_concurrent_reads():
 
 async def test_rejected_refresh_uses_saved_password_once():
     client, session, _, _ = make_client(
-        [Response({}, 401), Response({"endPoint": "https://au.alphaess.com/api"}), Response(token()), Response({"power": {}})],
+        [
+            Response({}, 401),
+            Response({"endPoint": "https://au.alphaess.com/api"}),
+            Response(token()),
+            Response({"power": {}}),
+        ],
         saved(999),
     )
     await client.read_status("site")
@@ -202,27 +207,31 @@ async def test_http_200_error_envelope_is_not_accepted_as_status():
         await client.read_status("site")
 
 
-@pytest.mark.parametrize("endpoint", ["https://au.alphaess.com", "https://au.alphaess.com/", "https://au.alphaess.com/api"])
+@pytest.mark.parametrize(
+    "endpoint", ["https://au.alphaess.com", "https://au.alphaess.com/", "https://au.alphaess.com/api"]
+)
 async def test_login_accepts_both_previously_supported_region_bases(endpoint):
-    client, session, _, _ = make_client([
-        Response({"endPoint": endpoint}), Response(token()), Response({"power": {"soc": 50}})
-    ])
+    client, session, _, _ = make_client(
+        [Response({"endPoint": endpoint}), Response(token()), Response({"power": {"soc": 50}})]
+    )
     await client.read_status("site")
     assert session.calls[1][1] == endpoint.rstrip("/") + "/users-center/sessions"
     assert session.calls[2][1] == endpoint.rstrip("/") + "/internal/v1/sites/site/real-status"
 
 
 async def test_successful_created_login_response_is_accepted():
-    client, _, _, _ = make_client([
-        Response({"endPoint": "https://au.alphaess.com/api"}), Response(token(), status=201), Response({"power": {"soc": 50}})
-    ])
+    client, _, _, _ = make_client(
+        [
+            Response({"endPoint": "https://au.alphaess.com/api"}),
+            Response(token(), status=201),
+            Response({"power": {"soc": 50}}),
+        ]
+    )
     assert (await client.read_status("site"))["power"]["soc"] == 50
 
 
 async def test_failure_stage_distinguishes_login_from_site_discovery():
-    client, _, _, _ = make_client([
-        Response({"endPoint": "https://au.alphaess.com"}), Response({}, status=401)
-    ])
+    client, _, _, _ = make_client([Response({"endPoint": "https://au.alphaess.com"}), Response({}, status=401)])
     with pytest.raises(PortalError):
         await client.discover_site()
     assert client.stage == "password login"
@@ -230,6 +239,44 @@ async def test_failure_stage_distinguishes_login_from_site_discovery():
     with pytest.raises(PortalError):
         await client.discover_site()
     assert client.stage == "site list"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"strategy": "Charge", "power": 500, "duration": 5, "targetSoc": 100},
+        {"strategy": "Discharge", "power": 500, "duration": 5, "targetSoc": 10},
+        {"strategy": "Standby"},
+    ],
+)
+async def test_native_controls_accept_empty_response_and_use_only_charge_control(payload):
+    response = Response({}, status=204)
+    response.content.body = b""
+    client, session, _, _ = make_client([response], saved())
+    await client.send_control("site", payload)
+    assert session.calls[0][0] == "POST"
+    assert session.calls[0][1].endswith("/internal/v1/sites/site/charge-control")
+    assert session.calls[0][2]["json"] == payload
+
+
+async def test_native_control_transport_timeout_is_ambiguous_and_never_replayed():
+    client, session, _, _ = make_client([], saved())
+
+    def timeout(*args, **kwargs):
+        session.calls.append((args, kwargs))
+        raise TimeoutError()
+
+    session.request = timeout
+    with pytest.raises(PortalError) as err:
+        await client.send_control("site", {"strategy": "Charge", "power": 500, "duration": 5, "targetSoc": 100})
+    assert err.value.unknown and len(session.calls) == 1
+
+
+async def test_native_controls_reject_extra_fields_without_http():
+    client, session, _, _ = make_client([], saved())
+    with pytest.raises(ValueError):
+        await client.send_control("site", {"strategy": "Standby", "unexpected": True})
+    assert not session.calls
 
 
 def test_normalization_is_allowlisted_and_never_returns_account_identifiers():

@@ -26,7 +26,7 @@ METRICS = {
 async def async_setup_entry(hass, entry, async_add_entities):
     runtime = hass.data[DOMAIN][entry.entry_id]
     coordinator = runtime.coordinator
-    async_add_entities([Reading(coordinator, key) for key in METRICS] + [Status(coordinator), LastUpdate(coordinator), PortalStatus(runtime)])
+    async_add_entities([Reading(coordinator, key) for key in METRICS] + [Status(runtime), LastUpdate(coordinator), PortalStatus(runtime)])
 
 
 class PortalStatus(SystemEntity, SensorEntity):
@@ -75,8 +75,9 @@ class Reading(SystemEntity, SensorEntity):
 
 
 class Status(SystemEntity, SensorEntity):
-    def __init__(self, coordinator):
-        super().__init__(coordinator, "control_status", "Control Status")
+    def __init__(self, runtime):
+        super().__init__(runtime.portal if runtime.portal is not None else runtime.coordinator, "control_status", "Control Status")
+        self.runtime = runtime
 
     @property
     def available(self):
@@ -84,24 +85,23 @@ class Status(SystemEntity, SensorEntity):
 
     @property
     def native_value(self):
-        return self.coordinator.controller.state
+        return self.runtime.controller.state
 
     @property
     def extra_state_attributes(self):
-        controller = self.coordinator.controller
+        controller = self.runtime.controller
         record = controller.record
         return {
             "action": record.get("action"),
-            "starts_at": record.get("start"),
-            "ends_at": record.get("end"),
+            "requested_at_epoch": record.get("start"),
+            "requested_end_epoch": record.get("end"),
             "target_soc": record.get("target_soc"),
-            "requested_power_w": record.get("payload", {})
-            .get("chargeTimeList" if record.get("action") == "charge" else "dischargeTimeList", [{}])[0]
-            .get("chargePower"),
+            "requested_power_w": record.get("power"),
             "last_error": controller.error,
-            "execution_confirmed": False,
-            "telemetry_available": self.coordinator.last_update_success,
-            "site_readings_source": self.coordinator.entry.data["site_scope"],
+            "execution_confirmed": controller.execution_confirmed,
+            "normal_mode_verified": controller.mode_verified,
+            "working_mode": (controller.latest or {}).get("working_mode"),
+            "battery_power_w": (controller.latest or {}).get("battery_w"),
         }
 
 

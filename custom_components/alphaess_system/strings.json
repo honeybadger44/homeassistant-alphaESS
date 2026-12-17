@@ -4,7 +4,7 @@
     "step": {
       "reconfigure": {
         "title": "Connect portal monitoring",
-        "description": "Optional read-only portal monitoring. Your portal password and session tokens are stored readably in Home Assistant configuration and backups so login survives restarts. They are not encrypted by this integration. Protect your Docker configuration volume and backups. No battery commands or schedule changes are sent. Both configured inverters must belong to one portal site.",
+        "description": "Your portal password and session tokens are stored readably in Home Assistant configuration and backups so login survives restarts. Protect your Docker configuration volume and backups. Setup only reads. Charge, discharge and Stop send one-off commands only when you invoke them. Both inverters must belong to one portal site.",
         "data": {
           "portal_username": "Portal email address",
           "portal_password": "Portal password"
@@ -38,7 +38,7 @@
       },
       "portal_reauth": {
         "title": "Sign in to the AlphaESS portal again",
-        "description": "Optional read-only portal monitoring. Your portal password and session tokens are stored readably in Home Assistant configuration and backups so login survives restarts. They are not encrypted by this integration. Protect your Docker configuration volume and backups. No battery commands or schedule changes are sent. Both configured inverters must belong to one portal site.",
+        "description": "Your portal password and session tokens are stored readably in Home Assistant configuration and backups so login survives restarts. Protect your Docker configuration volume and backups. Setup only reads. Charge, discharge and Stop send one-off commands only when you invoke them. Both inverters must belong to one portal site.",
         "data": {
           "portal_username": "Portal email address",
           "portal_password": "Portal password"
@@ -56,12 +56,6 @@
       "reauth_successful": "Developer secret updated.",
       "reconfigure_successful": "Portal monitoring configured. Existing system and API settings were preserved.",
       "portal_configured": "Portal monitoring configured. Existing system and API settings were preserved."
-    }
-  },
-  "issues": {
-    "legacy_action": {
-      "title": "Review previous AlphaESS schedule action",
-      "description": "An unfinished or unreadable legacy action journal exists. This read-only version leaves it untouched and never resumes schedule cleanup. Check and resolve enabled schedules and working mode in the AlphaESS app. Do not rely on this build to stop a previous action. OpenAPI and portal monitoring remain available."
     }
   }
 }

@@ -1,5 +1,6 @@
 """Independent read-only portal coordinator; no writes or source switching."""
 
+import asyncio
 import logging
 from datetime import timedelta
 
@@ -7,23 +8,6 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .portal import PortalError, normalize_status, working_mode
-
-
-class ReadOnlyController:
-    """Compatibility surface which never instantiates the old schedule writer."""
-
-    def __init__(self, record=None, invalid=False):
-        self.record = record or {}
-        unresolved = invalid or self.record.get("phase", "idle") != "idle"
-        self.state = "legacy_action_needs_review" if unresolved else "read_only"
-        self.error = (
-            "Check schedules and operating mode in the AlphaESS app; the saved journal is untouched"
-            if unresolved
-            else None
-        )
-
-    async def close(self):
-        pass
 
 
 class PortalMonitor(DataUpdateCoordinator):
@@ -34,6 +18,9 @@ class PortalMonitor(DataUpdateCoordinator):
         self.mode, self.settings_due, self.failures = None, 0, 0
         self._reauth_started = False
         self._notified_health = None
+        self.controller = None
+        self.settings_error = None
+        self.io_lock = asyncio.Lock()
         super().__init__(
             hass,
             logging.getLogger(__name__),
@@ -48,15 +35,44 @@ class PortalMonitor(DataUpdateCoordinator):
             self.async_update_listeners()
 
     async def _async_update_data(self):
+        async with self.io_lock:
+            result = await self._read_snapshot()
+        if self.controller is not None and not self.controller.lock.locked():
+            await self.controller.observe(result)
+        return result
+
+    async def async_control_snapshot(self):
+        async with self.io_lock:
+            result = await self._read_snapshot(settings=True)
+        self.async_set_updated_data(result)
+        return result
+
+    def async_command_finished(self):
+        if self.last_update_success:
+            self.update_interval = timedelta(
+                seconds=60 if self.controller.pending or (self.data or {}).get("dispatching") else 300
+            )
+            # Reschedule with the faster interval without inventing new samples.
+            self.async_set_updated_data(self.data)
+        else:
+            self.async_update_listeners()
+
+    async def _read_snapshot(self, settings=False):
         try:
             if self.site_id is None:
                 # Validate the pair even when a previous setup saved a site ID.
                 self.site_id = await self.client.discover_site()
             result = normalize_status(await self.client.read_status(self.site_id))
             now = dt_util.utcnow()
-            if now.timestamp() >= self.settings_due:
-                # A settings failure is recorded, never silently treated as known mode.
-                self.mode = working_mode(await self.client.read_settings(self.site_id))
+            if (settings and self.settings_error is None) or now.timestamp() >= self.settings_due:
+                try:
+                    self.mode = working_mode(await self.client.read_settings(self.site_id))
+                    self.settings_error = None
+                except PortalError as err:
+                    if err.auth:
+                        raise
+                    # Observational mode data must not prevent an explicit Stop.
+                    self.mode, self.settings_error = None, str(err)
                 self.settings_due = now.timestamp() + 1800
             result["working_mode"] = self.mode
         except PortalError as err:
@@ -66,8 +82,16 @@ class PortalMonitor(DataUpdateCoordinator):
                 self._reauth_started = True
             self.failures += 1
             self.update_interval = timedelta(seconds=min(1800, 300 * 2 ** min(self.failures, 3)))
+            if settings:
+                self.last_update_success = False
+                self.async_update_listeners()
+                raise
             raise UpdateFailed(str(err)) from None
         self.health, self.failures = "connected", 0
         self.last_success = now
-        self.update_interval = timedelta(minutes=5)
+        self.update_interval = timedelta(
+            seconds=60
+            if result.get("dispatching") or (self.controller is not None and self.controller.pending)
+            else 300
+        )
         return result

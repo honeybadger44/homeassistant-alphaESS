@@ -12,6 +12,7 @@ def portal_diagnostics(portal):
         "health": portal.health,
         "available": portal.last_update_success,
         "retrieved_at": portal.last_success.isoformat() if portal.last_success else None,
+        "mode_read_error": getattr(portal, "settings_error", None),
         **{key: (portal.data or {}).get(key) for key in PORTAL_FIELDS},
     }
 
@@ -34,9 +35,9 @@ async def async_get_config_entry_diagnostics(hass, entry):
         },
         "control": {
             "state": controller.state,
-            **{k: controller.record.get(k) for k in ("phase", "action", "start", "end", "target_soc")},
+            **{k: controller.record.get(k) for k in ("phase", "action", "start", "end", "target_soc", "power")},
         },
         "site_scope": entry.data.get("site_scope"),
-        "execution_confirmed": False,
+        "execution_confirmed": getattr(controller, "execution_confirmed", False),
         "portal": portal_diagnostics(getattr(runtime, "portal", None)),
     }

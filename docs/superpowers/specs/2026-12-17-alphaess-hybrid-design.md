@@ -68,3 +68,22 @@ HA credentials are not served as public files merely because login is internet-a
 - HA credential guidance: https://contributors.home-assistant.io/security/guides/integrations/
 - Cloudflare Access: https://developers.cloudflare.com/cloudflare-one/access-controls/applications/choose-application-type/
 - Docker bind mounts: https://docs.docker.com/engine/storage/bind-mounts/
+
+## 18 December control implementation update
+
+Owner reports portal monitoring works and explicitly requests removing legacy
+status/journal machinery and enabling portal control for installation feedback.
+This supersedes the legacy-journal repair and control-gating requirements above.
+Remove old schedule code and its API write capability; clear its repair notice
+without touching battery settings or loading/deleting old on-disk journals.
+Implement explicit one-off Charge/Discharge/Standby requests with whole-minute
+duration (1–720 min software guard), 1–5000 W software cap, SOC 10–100.
+Keep API measurement entities; Control Status follows current portal dispatch.
+Persist only minimal new command intent in config-entry data for read-only
+restart reconciliation; never replay a command after restart or an ambiguous
+response. Monitor each minute while an action is pending/active; otherwise five
+minutes. A timeout requires status reconciliation, not command retry. A matching
+dispatch that outlives its requested duration is reported overdue, never falsely
+completed. No guessed strategy/settings/schedule restoration calls.
+The owner must validate actual server expiry/SOC termination on installation;
+no physical commands are sent by the developer as part of this implementation.
