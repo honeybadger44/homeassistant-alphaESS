@@ -1,13 +1,15 @@
 """Essential measurements and explicit command uncertainty."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import EntityCategory
+from homeassistant.helpers.event import async_track_time_interval
 
 from .diagnostics import portal_diagnostics
 from .entity import SystemEntity
 from .model import DOMAIN, ENERGY, numeric
+from .rolling import directional
 
 LIVE_FIELDS = {
     "soc": "soc",
@@ -15,12 +17,16 @@ LIVE_FIELDS = {
     "grid_power": "grid_w",
     "home_power": "home_w",
     "solar_power": "solar_w",
+    "grid_import_power": "grid_w",
+    "grid_export_power": "grid_w",
 }
 
 METRICS = {
     "soc": ("Battery SOC", "%", SensorDeviceClass.BATTERY),
-    "battery_power": ("Battery Power", "W", SensorDeviceClass.POWER),
-    "grid_power": ("Grid Power", "W", SensorDeviceClass.POWER),
+    "battery_power": ("Net Battery Power (Latest)", "W", SensorDeviceClass.POWER),
+    "grid_power": ("Net Grid Power (Latest)", "W", SensorDeviceClass.POWER),
+    "grid_import_power": ("Grid Import Power (Latest)", "W", SensorDeviceClass.POWER),
+    "grid_export_power": ("Grid Export Power (Latest)", "W", SensorDeviceClass.POWER),
     "home_power": ("Home Power", "W", SensorDeviceClass.POWER),
     "solar_power": ("Solar Power", "W", SensorDeviceClass.POWER),
     "capacity": ("Installed Capacity", "kWh", SensorDeviceClass.ENERGY_STORAGE),
@@ -38,6 +44,14 @@ async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = runtime.coordinator
     async_add_entities(
         [Reading(runtime, key) for key in METRICS]
+        + [
+            RollingReading(runtime, key, name)
+            for key, name in (
+                ("battery", "Net Battery Power"),
+                ("grid_import", "Grid Import Power"),
+                ("grid_export", "Grid Export Power"),
+            )
+        ]
         + [
             Status(runtime),
             LastUpdate(runtime.portal if runtime.portal is not None else coordinator),
@@ -92,6 +106,8 @@ class Reading(SystemEntity, SensorEntity):
             if self.runtime.portal is None:
                 return None
             value = numeric((self.runtime.portal.data or {}).get(LIVE_FIELDS[self.key]))
+            if self.key in ("grid_import_power", "grid_export_power"):
+                return directional(value)[0 if self.key == "grid_import_power" else 1]
             return None if self.key == "home_power" and value is not None and value < 0 else value
         if self.key == "capacity":
             data = self.runtime.coordinator.entry.data
@@ -129,6 +145,49 @@ class Reading(SystemEntity, SensorEntity):
         return {
             "measurement_source": "configured_capacities" if self.key == "capacity" else "official_api_daily_counters"
         }
+
+
+class RollingReading(SystemEntity, SensorEntity):
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_native_unit_of_measurement = "W"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 1
+
+    def __init__(self, runtime, key, name):
+        super().__init__(
+            runtime.portal if runtime.portal is not None else runtime.coordinator,
+            key + "_power_15m",
+            name + " (15 min Rolling Average)",
+        )
+        self.portal = runtime.portal
+        self.metric = key
+
+    def _summary(self):
+        return (
+            self.portal.rolling.summary(self.metric)
+            if self.portal is not None
+            else {"mean": None, "quality": "not_configured", "sample_count": 0}
+        )
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        # Expire historical windows even while network polling is backing off.
+        # This only updates local entity state; it never requests cloud data.
+        self.async_on_remove(
+            async_track_time_interval(self.hass, lambda now: self.async_write_ha_state(), timedelta(seconds=30))
+        )
+
+    @property
+    def native_value(self):
+        return self._summary()["mean"]
+
+    @property
+    def available(self):
+        return self.native_value is not None
+
+    @property
+    def extra_state_attributes(self):
+        return {key: value for key, value in self._summary().items() if key != "mean"}
 
 
 class Status(SystemEntity, SensorEntity):

@@ -8,6 +8,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .portal import PortalError, normalize_status, working_mode
+from .rolling import RollingPower
 
 
 class PortalMonitor(DataUpdateCoordinator):
@@ -21,6 +22,7 @@ class PortalMonitor(DataUpdateCoordinator):
         self.controller = None
         self.settings_error = None
         self.io_lock = asyncio.Lock()
+        self.rolling = RollingPower()
         super().__init__(
             hass,
             logging.getLogger(__name__),
@@ -88,4 +90,5 @@ class PortalMonitor(DataUpdateCoordinator):
         self.health, self.failures = "connected", 0
         self.last_success = now
         self.update_interval = timedelta(seconds=60)
+        self.rolling.add(result, now=now.timestamp())
         return result

@@ -28,3 +28,4 @@ def test_hybrid_runtime_allowlist_includes_portal_modules_and_license():
     assert {"portal.py", "portal_monitor.py", "PORTAL_LICENSE"} <= set(build_release.RUNTIME_FILES)
     assert "dispatch.py" in build_release.RUNTIME_FILES
     assert not {"control.py", "journal.py"} & set(build_release.RUNTIME_FILES)
+    assert "rolling.py" in build_release.RUNTIME_FILES

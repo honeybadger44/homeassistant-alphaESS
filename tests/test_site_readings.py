@@ -54,6 +54,16 @@ def test_old_site_observation_is_not_published_as_live():
     assert not Reading(obj, "battery_power").available
 
 
+def test_latest_directional_grid_sensors_split_before_any_average():
+    obj = runtime()
+    obj.portal.data["grid_w"] = -500
+    assert Reading(obj, "grid_import_power").native_value == 0
+    assert Reading(obj, "grid_export_power").native_value == 500
+    obj.portal.data["grid_w"] = None
+    assert Reading(obj, "grid_import_power").native_value is None
+    assert Reading(obj, "grid_export_power").native_value is None
+
+
 async def test_official_api_only_polls_daily_counters_not_individual_power():
     from custom_components.alphaess_system.coordinator import Coordinator
 

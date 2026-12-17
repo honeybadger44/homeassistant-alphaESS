@@ -21,6 +21,7 @@ RUNTIME_FILES = (
     "number.py",
     "portal.py",
     "portal_monitor.py",
+    "rolling.py",
     "PORTAL_LICENSE",
     "sensor.py",
     "manifest.json",
