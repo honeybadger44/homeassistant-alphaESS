@@ -41,3 +41,7 @@ def test_corrupt_journal_payload_cannot_be_used_for_cleanup(tmp_path):
     )
     with pytest.raises((ValueError, KeyError)):
         journal.load(path)
+
+
+def test_hybrid_runtime_allowlist_includes_portal_modules_and_license():
+    assert {"portal.py", "portal_monitor.py", "PORTAL_LICENSE"} <= set(build_release.RUNTIME_FILES)

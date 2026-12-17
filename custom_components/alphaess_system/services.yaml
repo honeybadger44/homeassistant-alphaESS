@@ -1,7 +1,7 @@
 {
   "charge": {
     "name": "Start temporary charge",
-    "description": "Replaces the master periodic schedule using local inputs or supplied overrides. The opposite schedule is disabled. API acceptance does not prove physical execution.",
+    "description": "Disabled in the read-only hybrid milestone. Use the AlphaESS app; this action sends no battery command.",
     "fields": {
       "config_entry_id": {
         "name": "Integration entry",
@@ -54,7 +54,7 @@
   },
   "discharge": {
     "name": "Start temporary discharge",
-    "description": "Replaces the master periodic schedule using local inputs or supplied overrides. The opposite schedule is disabled. API acceptance does not prove physical execution.",
+    "description": "Disabled in the read-only hybrid milestone. Use the AlphaESS app; this action sends no battery command.",
     "fields": {
       "config_entry_id": {
         "name": "Integration entry",
@@ -107,7 +107,7 @@
   },
   "cancel": {
     "name": "Cancel temporary action",
-    "description": "Disables both periodic flags only if the period lists still match this action. Does not change the overall vendor working mode.",
+    "description": "Disabled in the read-only hybrid milestone. Use the AlphaESS app; this action sends no battery command.",
     "fields": {
       "config_entry_id": {
         "name": "Integration entry",
@@ -122,7 +122,7 @@
   },
   "preview": {
     "name": "Preview temporary action",
-    "description": "Returns calculated times and exact proposed payload. No requests or writes are sent.",
+    "description": "Returns read-only status. No schedule payload, requests or writes are sent.",
     "fields": {
       "action": {
         "name": "Action",

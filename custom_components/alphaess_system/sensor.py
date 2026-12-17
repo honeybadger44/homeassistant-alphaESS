@@ -3,6 +3,7 @@
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import EntityCategory
 
+from .diagnostics import portal_diagnostics
 from .entity import SystemEntity
 from .model import DOMAIN, ENERGY
 
@@ -23,8 +24,31 @@ METRICS = {
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    coordinator = hass.data[DOMAIN][entry.entry_id].coordinator
-    async_add_entities([Reading(coordinator, key) for key in METRICS] + [Status(coordinator), LastUpdate(coordinator)])
+    runtime = hass.data[DOMAIN][entry.entry_id]
+    coordinator = runtime.coordinator
+    async_add_entities([Reading(coordinator, key) for key in METRICS] + [Status(coordinator), LastUpdate(coordinator), PortalStatus(runtime)])
+
+
+class PortalStatus(SystemEntity, SensorEntity):
+    """One diagnostic sensor, independently updated, with allowlisted site data."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, runtime):
+        super().__init__(runtime.portal if runtime.portal is not None else runtime.coordinator, "portal_monitor", "Portal Monitor")
+        self.portal = runtime.portal
+
+    @property
+    def available(self):
+        return True  # Keep disconnected/unconfigured state visible.
+
+    @property
+    def native_value(self):
+        return self.portal.health if self.portal is not None else "not_configured"
+
+    @property
+    def extra_state_attributes(self):
+        return portal_diagnostics(self.portal)
 
 
 class Reading(SystemEntity, SensorEntity):

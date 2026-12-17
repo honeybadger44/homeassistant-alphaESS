@@ -103,9 +103,7 @@ async def test_service_rejects_unloaded_entry_without_writing():
         await handler(SimpleNamespace(data={"config_entry_id": "bad", "power": 500, "duration": 15, "target_soc": 90}))
 
 
-async def test_setup_keeps_recovery_timer_when_telemetry_is_unavailable():
-    from homeassistant.exceptions import ConfigEntryNotReady
-
+async def test_setup_keeps_telemetry_without_ever_resuming_legacy_cleanup_timer():
     from custom_components.alphaess_system import async_setup_entry
 
     hass, entry = MagicMock(), MagicMock()
@@ -119,16 +117,14 @@ async def test_setup_keeps_recovery_timer_when_telemetry_is_unavailable():
         patch("custom_components.alphaess_system.async_get_clientsession"),
         patch("custom_components.alphaess_system.ApiClient"),
         patch("custom_components.alphaess_system.Coordinator") as cls,
-        patch("custom_components.alphaess_system.async_track_time_interval") as track,
+        patch("custom_components.alphaess_system.Controller", create=True) as old_controller,
     ):
-        cls.return_value.async_config_entry_first_refresh = AsyncMock(
-            side_effect=ConfigEntryNotReady("follower offline")
-        )
         cls.return_value.async_refresh = AsyncMock()
         cls.return_value.last_update_success = False
         assert await async_setup_entry(hass, entry)
     assert "entry" in hass.data["alphaess_system"]
-    assert track.called
+    old_controller.assert_not_called()
+    assert hass.data["alphaess_system"]["entry"].controller.state == "read_only"
 
 
 def test_soc_cutoff_requires_both_power_requests_after_start_not_energy_completion():

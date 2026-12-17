@@ -1,146 +1,134 @@
-# AlphaESS System — personal Home Assistant integration
+# AlphaESS System — hybrid monitoring 0.2.0
 
-One logical battery system for a SMILE-G3 master/follower pair. Personal fork of
-[homeassistant-alphaESS](https://github.com/CharlesGillanders/homeassistant-alphaESS),
-with upstream MIT licensing retained. New domain: **`alphaess_system`**.
+One Home Assistant device for your AlphaESS master/follower system. This personal
+fork retains the working OpenAPI readings and adds optional portal monitoring.
 
-**Prepared test integration. Physical control has not been commissioned. No live
-battery commands were sent during development.**
+**This milestone is read-only. Charge, discharge and cancel are disabled, including
+service calls. It does not alter schedules or working mode. Use the AlphaESS app
+for control. Immediate portal actions and automatic telemetry fallback come later.**
 
-## What appears in HA
+## Upgrade your existing installation
 
-- One **AlphaESS Battery System** device; no follower devices or controls.
-- Weighted SOC, combined battery power, solar/home/grid power, installed capacity,
-  six daily energy counters, Control Status and Last Successful Update.
-- Five local inputs: Duration, Charge Power, Discharge Power, Charge Target SOC,
-  Discharge Target SOC. Editing them sends nothing to the inverter.
-- Start Charge, Start Discharge, Cancel Temporary Action buttons.
-- `alphaess_system.charge`, `.discharge`, `.cancel` and read-only `.preview` actions.
-- Individual-unit readings only in redacted diagnostics. No EV or vanity metrics.
+1. In the AlphaESS app, confirm your preferred operating mode and resolve any
+   enabled schedules left by earlier tests. This build never cleans them up.
+2. Back up your HA configuration. Disable old control automations and competing
+   AlphaESS integrations. Keep the existing **AlphaESS System** entry: do not delete
+   and re-add it. Its developer credentials, master/follower, capacities, entity
+   IDs and local action inputs are preserved.
+3. Install this version through HACS after publishing it to the branch/release HACS
+   uses, or extract `alphaess-system-0.2.0-manual-install.zip` into the host folder
+   mounted as `/config` inside your HA container. The resulting file must be
+   `/config/custom_components/alphaess_system/manifest.json` inside the container.
+   Keep your existing `.storage` directory. Do not copy a development checkout over
+   the entire HA configuration folder.
+4. Restart the HA container using your normal Docker/Compose management method.
+   Confirm AlphaESS System reports version **0.2.0**.
+5. Open **Settings → Devices & services → AlphaESS System**, then the existing
+   entry's **three-dot menu → Reconfigure**. Enter your normal AlphaESS portal
+   email and password. This is separate from the developer AppID/AppSecret.
+6. The integration signs in and finds the one home containing both configured
+   inverter serials, including a follower nested under its master. It refuses a
+   missing pair or multiple matching homes. Existing API configuration is retained.
+7. Open the system device's diagnostic **Portal Monitor** entity. It should report
+   `connected`. Its attributes contain site-level SOC, battery/solar/grid/home W,
+   dispatch state, operating mode when recognized, observation time and retrieval
+   time. These are comparison readings; they do not replace your main sensors yet.
 
-## Install for local testing
+For a fresh installation, add **AlphaESS System**, supply developer credentials,
+choose master/follower and capacities, then use Reconfigure to add the portal.
+Shared grid/house/solar/energy readings retain the existing master-versus-sum
+selection. Portal readings already represent the site and are never summed again.
+Known incorrect vendor solar readings are not corrected or hidden.
 
-1. Back up HA. **Disable the old AlphaESS integration and its control automations
-   first**, to avoid competing polls/writes. Keep it installed for rollback; do
-   not unbind either inverter.
-2. Extract the manual-install ZIP into your HA configuration folder. Check that
-   `custom_components/alphaess_system/manifest.json` exists, then restart HA.
-3. Add **AlphaESS System** under Settings → Devices & services.
-4. Enter your official developer **AppID/AppSecret**. They are stored readably in
-   HA configuration and backups, as approved. Never use your portal password.
-   No credentials are bundled in the repository or ZIP.
-5. Select master and follower. **Every write targets the selected master.**
-6. Confirm each unit's capacity. Defaults are 19.2 kWh per unit for this installation;
-   these values weight SOC and calculate total installed capacity.
-7. Shared site values use the master by default. Choose independent-unit summing
-   only after establishing that grid, house, solar and daily energy readings do
-   not overlap. Battery power assumes each unit reports its own battery power.
-   Verify totals/signs against the vendor app before relying on them.
+## What to expect
 
-Fresh setup is read-only. Enter credentials once; old entity IDs/history/config
-are not automatically migrated. Do not manually edit HA `.storage`.
+- Existing essential OpenAPI sensors and their history remain attached to one
+  device. No separate follower buttons.
+- Portal Monitor is independent of OpenAPI availability. Without portal setup it
+  shows `not_configured`; a failed login shows `authentication_required`, and
+  connection problems show `unavailable`.
+- Cached portal attributes may remain visible during failures. Check `available`,
+  `observed_at` and `retrieved_at` before treating them as current. Retrieval time
+  is not the same as the inverter's observation time.
+- Mode is read from the residential settings strategy. Unrecognized/missing values
+  remain unknown; the integration does not guess from a schedule flag.
+- Existing action buttons and inputs retain their IDs but are unavailable. All
+  charge/discharge/cancel services reject calls with a read-only message. Preview
+  returns this limitation without a proposed schedule payload.
+- A saved unfinished/unreadable legacy action raises a repair notice and
+  `legacy_action_needs_review`. The journal remains untouched. Check the app;
+  this version does not disable a previous schedule or restore a mode.
 
-### HACS
+## Credentials, Docker and remote access
 
-Repository: `https://github.com/honeybadger44/homeassistant-alphaESS`. These changes
-must be published on its selected/default branch or a release before HACS serves
-the new domain. Until then use the local ZIP. This development task does not push,
-merge or change the remote default branch. The original `alphaess` integration
-and `alphaess_system` are distinct identities.
+The portal password and access/refresh tokens are deliberately persisted in normal
+HA config-entry data to support restarts and automatic login. **They are readable
+in the configuration volume and unencrypted copies of that volume.** Masked input
+fields and portal login protocol encryption do not encrypt disk storage.
+HA schedules its normal config-entry saves; abrupt power loss immediately after
+token rotation can lose the latest token. Saved-password login can recover a
+rejected refresh token when AlphaESS permits it.
 
-## Temporary actions: behaviour and limits
+Developer credentials remain in the same HA entry. No real credentials are bundled
+in this repo or ZIP. Logs, diagnostic downloads and entity attributes exclude
+passwords, tokens, emails, member serials and raw response bodies. Authentication
+failures do not trigger a repeated password-login loop. HA prompts for portal
+sign-in separately from OpenAPI secret renewal; Reconfigure is also available.
 
-The standard Open API has no verified native immediate battery command. This
-uses **`setTimeChargeBySn`** with a daily periodic window:
+Restrict access to the laptop and `/config` host folder, use HA MFA and current
+software, and protect backups. A Docker volume backup made by copying files is
+not automatically encrypted. A Cloudflare Tunnel avoids direct inbound ports;
+Cloudflare Access is a separate optional login gate. Neither Docker nor the tunnel
+encrypts the HA configuration. No server or Cloudflare settings are changed here.
 
-- Start is the **next quarter hour**; duration 15–720 minutes in 15-minute steps.
-  At 10:07 a 30-minute action is 10:15–10:45. Exactly 10:15 starts at 10:30.
-  Preview shows exact dates/times. Ambiguous daylight-saving windows are refused.
-- Power is positive whole W, with a **5000 W software test cap**, not an established
-  hardware limit or proof of pair-wide scope. Measured flow can differ. Discharge
-  power is battery output, **not net grid export**; house demand consumes it first.
-- SOC is upper charge/lower discharge cutoff, 10–100%. HA also requests cleanup
-  when fresh combined SOC reaches the target after the start time.
-- Both lists are populated because the API requires them. The requested side is
-  enabled. A real 15-minute opposite-side period follows it, explicitly **disabled**.
-  No zero-length filler, overlap or zero power. This exact candidate behaviour
-  requires vendor/device validation and has not been tested live here.
-- The master periodic schedule is fully replaced. The owner has no recurring
-  schedules to preserve. No recurring editor, legacy once-per-day fallback or
-  private portal/mode-setting API is included.
+## Polling
 
-The overall vendor working mode may determine whether schedules execute. HA
-cannot authoritatively read/change that mode with these endpoints. If a stored
-schedule does nothing in Self-Consumption, check the vendor app's timed mode.
-**API success does not prove physical execution or a working-mode change.**
+- Existing OpenAPI power: nominal 60-second cycle plus request time; daily energy:
+  15 minutes and date rollover. Shared requests remain serialized at least 15
+  seconds apart.
+- Portal real-status: every **5 minutes**, plus bounded startup checks. Settings:
+  on initial connection and every **30 minutes**. Site discovery is bounded to 10
+  homes and reruns on integration reload to validate the configured pair.
+- Portal requests are serialized with a one-second minimum gap during setup.
+  Normal polling is much slower. HTTP 429 honours `Retry-After`; failures back off
+  to at most a 30-minute polling interval. No automatic control retries exist.
 
-At expiry/cancel/observed SOC cutoff, HA reads the schedule, then disables both
-flags if the periods still match this action. External period changes are left
-untouched. There is no server-side conditional update: avoid concurrent writers.
-Cancel does not restore overall working mode or delete the stored period lists.
+These are conservative test defaults, not a claimed vendor quota. Both transports
+use HTTPS certificate verification, reject redirects and validate portal region
+hosts before forwarding credentials. The portal interface is private and can change.
 
-### Recurrence, restart and uncertain outcomes
+## Feedback to send
 
-The underlying schedule recurs daily. **HA and the API must be available to disable
-recurrence.** The inverter's current window ends at its configured end time; if
-cleanup cannot run, the enabled window may recur the next day. This cannot be
-presented as a guaranteed native one-shot command.
+After installation, compare OpenAPI sensors and Portal Monitor with the official
+app. Report the HA version, integration version, Portal Monitor state, whether the
+home/pair matched, SOC/power signs, dispatch and working mode. Wait at least five
+minutes for a normal refresh, then restart HA once to check persisted login.
 
-An atomic nonsecret `.storage/alphaess_system_<hash>.json` journal is saved before
-each start/cleanup attempt. Restart monitoring recovers prior actions; an expired
-prior action can trigger cleanup. Ambiguous writes are not automatically retried.
-Read failures before a cleanup write are retried with 60–900 second backoff;
-they do not count as an ambiguous write attempt. An offline/unbound follower does
-not prevent cleanup requests to a still-accessible master.
-Use Cancel explicitly and check the vendor app when outcome is uncertain.
-**Cancel and verify before disabling/uninstalling this integration.**
+Use **Download diagnostics** on the integration entry for sanitized measurements
+and health. Do not send `.storage`, your config volume, credentials or raw portal
+responses. Unknown mode or missing fields are useful feedback, not an invitation
+to change battery settings. No battery-control test is requested by this release.
 
-Control Status `scheduled` means API acceptance. `window_open_unverified` only
-means its time window is open. Neither confirms physical operation. `unknown`
-requires attention. `external_change` means another schedule was left untouched.
+## Push and HACS
 
-## First commissioning check
+Development branch: `codex/alphaess-hybrid-monitoring`.
 
-Verify telemetry against the app, then run Developer Tools → Actions with a response:
-
-```yaml
-action: alphaess_system.preview
-data:
-  action: charge
-  power: 500
-  duration: 15
-  target_soc: 90
+```text
+git push -u origin codex/alphaess-hybrid-monitoring
 ```
 
-Preview sends no request. Review its times, master serial and both period lists.
-When deliberately ready to test, invoke `alphaess_system.charge` with those fields
-(omit `action: charge` inside data), or set the local inputs and press Start Charge.
-That **does write** the master schedule. This 15-minute minimum is different from
-the earlier portal-only five-minute test. Check app active-period indication,
-battery/grid flow, follower response and end-of-window cleanup. Test discharge
-separately later. Never infer physical success from Control Status alone.
+That publishes the branch; it does not change your default branch. If HACS is
+using your existing `codex/alphaess-system` branch, merge this branch into that
+branch and push it, then download the update in HACS. If HACS uses the default
+branch, merge it there through GitHub before updating. Verify the installed
+manifest version is 0.2.0. The local ZIP is available without any GitHub changes.
+Do not enable both the original `alphaess` integration and this one for controls.
 
-Automations can invoke the same actions. Overlapping starts are refused until
-the prior action is canceled/cleaned up; no silent stacking of uncertain commands.
+## Development and licensing
 
-## Polling and privacy
-
-Requests sharing this integration's AppID/session are serialized, at least **15
-seconds after completion before the next request**. Power polls every 60 seconds
-plus request time; daily energy every 15 minutes and local-date rollover. This is
-cloud telemetry. Last Successful Update is retrieval time, not device observation
-time. HTTP 429/6053 back off; credential/binding errors require attention. No
-automatic write retries, EV/summary polling or LAN probing.
-
-HTTPS verification stays enabled; redirects are disabled. AppSecret signs requests
-and is not sent directly. Diagnostics use explicit field allowlists and omit
-credentials, serials and request bodies. Errors are sanitized before display.
-
-## Development
-
-Python 3.13+, HA 2025.12.5+ declared minimum. Local tests use HA 2025.12.5 helpers on
-Windows and fake network/config-entry boundaries. HA OS and physical expiry have
-not been verified. Original upstream source remains in Git history.
+Python 3.13+, HA 2025.12.5+ declared minimum. Tests mock cloud/config-entry boundaries;
+actual portal login on this installation has not been tested during development.
+The crypto library is provided by Home Assistant itself; no extra service is needed.
 
 ```text
 python -m pip install -r requirements_test.txt
@@ -148,3 +136,9 @@ python -m pytest
 python -m ruff check custom_components/alphaess_system tests scripts
 python scripts/build_release.py
 ```
+
+Upstream [homeassistant-alphaESS](https://github.com/CharlesGillanders/homeassistant-alphaESS)
+MIT licensing is retained. Portal request framing was checked against
+[ha-alphaess-portal](https://github.com/funkmaster-dan/ha-alphaess-portal); its MIT
+notice is included as `PORTAL_LICENSE`. Prior schedule code remains for offline
+regression tests but is not instantiated by this monitoring milestone.

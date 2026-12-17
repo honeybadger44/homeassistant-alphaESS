@@ -2,6 +2,19 @@
 
 from .model import DOMAIN
 
+PORTAL_FIELDS = ("status", "observed_at", "solar_w", "battery_w", "grid_w", "home_w", "soc", "dispatching", "dispatch_source", "dispatch_action", "dispatch_power_limit_kw", "grid_status", "working_mode")
+
+
+def portal_diagnostics(portal):
+    if portal is None:
+        return {"health": "not_configured", "available": False}
+    return {
+        "health": portal.health,
+        "available": portal.last_update_success,
+        "retrieved_at": portal.last_success.isoformat() if portal.last_success else None,
+        **{key: (portal.data or {}).get(key) for key in PORTAL_FIELDS},
+    }
+
 
 async def async_get_config_entry_diagnostics(hass, entry):
     runtime = hass.data[DOMAIN][entry.entry_id]
@@ -25,4 +38,5 @@ async def async_get_config_entry_diagnostics(hass, entry):
         },
         "site_scope": entry.data.get("site_scope"),
         "execution_confirmed": False,
+        "portal": portal_diagnostics(getattr(runtime, "portal", None)),
     }

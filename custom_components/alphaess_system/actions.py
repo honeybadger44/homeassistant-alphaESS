@@ -4,10 +4,8 @@ import voluptuous as vol
 from homeassistant.core import SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
-from homeassistant.util import dt as dt_util
 
-from .api import ApiError
-from .model import DOMAIN, build_schedule
+from .model import DOMAIN
 
 DEFAULTS = {"duration": 15, "charge_power": 500, "discharge_power": 500, "charge_soc": 90, "discharge_soc": 10}
 
@@ -22,24 +20,7 @@ def resolve(hass, entry_id=None):
 
 
 async def execute(runtime, action, values=None):
-    values = values or {}
-    try:
-        if action == "cancel":
-            await runtime.controller.cancel()
-        else:
-            power = values.get("power", runtime.settings[action + "_power"])
-            duration = values.get("duration", runtime.settings["duration"])
-            soc = values.get("target_soc", runtime.settings[action + "_soc"])
-            await runtime.controller.start(action, power, duration, soc, dt_util.now())
-    except (ApiError, ValueError) as err:
-        raise HomeAssistantError(str(err)) from None
-    except OSError:
-        raise HomeAssistantError(
-            "Action journal could not be saved; check Control Status before another command"
-        ) from None
-    finally:
-        runtime.coordinator.async_update_listeners()
-    return {"state": runtime.controller.state, "execution_confirmed": False}
+    raise HomeAssistantError("This hybrid milestone is read-only. Use the AlphaESS app for battery control.")
 
 
 def register(hass):
@@ -71,23 +52,10 @@ def register(hass):
 
     async def preview(call):
         runtime = resolve(hass, call.data.get("config_entry_id"))
-        action = call.data["action"]
-        try:
-            window = build_schedule(
-                runtime.controller.master,
-                action,
-                call.data.get("power", runtime.settings[action + "_power"]),
-                call.data.get("duration", runtime.settings["duration"]),
-                call.data.get("target_soc", runtime.settings[action + "_soc"]),
-                dt_util.now(),
-            )
-        except ValueError as err:
-            raise HomeAssistantError(str(err)) from None
         return {
-            "starts_at": window["start"].isoformat(),
-            "ends_at": window["end"].isoformat(),
-            "request": window["payload"],
-            "warning": "Replaces master periodic schedule. Opposite-side period is disabled. Physical execution and working mode are unverified. Cleanup requires HA and API availability.",
+            "state": runtime.controller.state,
+            "execution_confirmed": False,
+            "warning": "Read-only hybrid milestone; no control request will be sent.",
         }
 
     if not hass.services.has_service(DOMAIN, "preview"):

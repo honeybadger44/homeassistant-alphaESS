@@ -2,6 +2,14 @@
   "title": "AlphaESS System",
   "config": {
     "step": {
+      "reconfigure": {
+        "title": "Connect portal monitoring",
+        "description": "Optional read-only portal monitoring. Your portal password and session tokens are stored readably in Home Assistant configuration and backups so login survives restarts. They are not encrypted by this integration. Protect your Docker configuration volume and backups. No battery commands or schedule changes are sent. Both configured inverters must belong to one portal site.",
+        "data": {
+          "portal_username": "Portal email address",
+          "portal_password": "Portal password"
+        }
+      },
       "user": {
         "title": "Connect the official AlphaESS API",
         "description": "AppID and AppSecret are stored readably in Home Assistant configuration and backups. These are developer credentials, not your portal password. Disable the old AlphaESS integration first. Setup sends no control commands.",
@@ -27,16 +35,33 @@
         "data": {
           "app_secret": "Developer AppSecret"
         }
+      },
+      "portal_reauth": {
+        "title": "Sign in to the AlphaESS portal again",
+        "description": "Optional read-only portal monitoring. Your portal password and session tokens are stored readably in Home Assistant configuration and backups so login survives restarts. They are not encrypted by this integration. Protect your Docker configuration volume and backups. No battery commands or schedule changes are sent. Both configured inverters must belong to one portal site.",
+        "data": {
+          "portal_username": "Portal email address",
+          "portal_password": "Portal password"
+        }
       }
     },
     "error": {
       "cannot_connect": "The API did not authenticate or could not be reached. Check credentials, binding and rate limits.",
       "need_systems": "Bind both inverters to this AppID in the AlphaESS developer portal.",
-      "invalid_roles": "Choose two different bound inverters."
+      "invalid_roles": "Choose two different bound inverters.",
+      "portal_cannot_connect": "Portal login, site matching or connection failed. Check your login and that both inverters appear under the same home. If rate limited, wait before trying again. Working OpenAPI readings are unchanged."
     },
     "abort": {
       "already_configured": "This AppID is already configured.",
-      "reauth_successful": "Developer secret updated."
+      "reauth_successful": "Developer secret updated.",
+      "reconfigure_successful": "Portal monitoring configured. Existing system and API settings were preserved.",
+      "portal_configured": "Portal monitoring configured. Existing system and API settings were preserved."
+    }
+  },
+  "issues": {
+    "legacy_action": {
+      "title": "Review previous AlphaESS schedule action",
+      "description": "An unfinished or unreadable legacy action journal exists. This read-only version leaves it untouched and never resumes schedule cleanup. Check and resolve enabled schedules and working mode in the AlphaESS app. Do not rely on this build to stop a previous action. OpenAPI and portal monitoring remain available."
     }
   }
 }

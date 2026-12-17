@@ -31,19 +31,7 @@ class Action(SystemEntity, ButtonEntity):
 
     @property
     def available(self):
-        if self.key == "cancel":
-            return self.runtime.controller.record.get("phase") in (
-                "accepted",
-                "start_attempted",
-                "stop_pending",
-                "stop_attempted",
-            )
-        return (
-            super().available
-            and not self.runtime.controller.client.blocked
-            and self.runtime.controller.record.get("phase")
-            not in ("accepted", "start_attempted", "stop_pending", "stop_attempted")
-        )
+        return False  # Preserve identities without exposing the old schedule writer.
 
     async def async_press(self):
         await execute(self.runtime, self.key)

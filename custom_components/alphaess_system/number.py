@@ -36,7 +36,7 @@ class Input(SystemEntity, NumberEntity):
 
     @property
     def available(self):
-        return True
+        return False  # Retained for upgrade identity; controls return in a later milestone.
 
     @property
     def native_value(self):

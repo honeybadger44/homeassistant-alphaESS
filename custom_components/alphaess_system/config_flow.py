@@ -7,6 +7,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import ApiClient, ApiError
 from .model import DOMAIN
+from .portal import PortalClient, PortalError
 
 
 def secret_field():
@@ -15,6 +16,32 @@ def secret_field():
 
 class Flow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
+
+    async def async_step_reconfigure(self, user_input=None):
+        """Add/repair optional portal login while preserving the existing entry."""
+        return await self._portal_form(self._get_reconfigure_entry(), user_input, "reconfigure")
+
+    async def async_step_portal_reauth(self, user_input=None):
+        return await self._portal_form(self._get_reauth_entry(), user_input, "portal_reauth")
+
+    async def _portal_form(self, entry, user_input, step_id):
+        errors = {}
+        if user_input:
+            username = user_input["portal_username"].strip()
+            password = user_input["portal_password"]
+            client = PortalClient(async_get_clientsession(self.hass), username, password, entry.data["master"], entry.data["follower"])
+            try:
+                if not username or not password:
+                    raise PortalError("Portal login is required")
+                site_id = await client.discover_site()
+            except PortalError:
+                errors["base"] = "portal_cannot_connect"
+            else:
+                return self.async_update_reload_and_abort(entry, reason="portal_configured", data_updates={"portal_username": username, "portal_password": password, "portal_session": client.session_data, "portal_site_id": site_id})
+        return self.async_show_form(step_id=step_id, errors=errors, data_schema=vol.Schema({
+            vol.Required("portal_username", default=entry.data.get("portal_username", "")): str,
+            vol.Required("portal_password"): secret_field(),
+        }))
 
     async def async_step_user(self, user_input=None):
         errors = {}
@@ -83,6 +110,8 @@ class Flow(config_entries.ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_reauth(self, entry_data):
+        if entry_data.get("reauth_backend") == "portal":
+            return await self.async_step_portal_reauth()
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(self, user_input=None):
