@@ -26,6 +26,7 @@ class Flow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def _portal_form(self, entry, user_input, step_id):
         errors = {}
+        details = {"portal_stage": "not started", "portal_error": "No failure recorded"}
         if user_input:
             username = user_input["portal_username"].strip()
             password = user_input["portal_password"]
@@ -34,11 +35,12 @@ class Flow(config_entries.ConfigFlow, domain=DOMAIN):
                 if not username or not password:
                     raise PortalError("Portal login is required")
                 site_id = await client.discover_site()
-            except PortalError:
+            except PortalError as err:
                 errors["base"] = "portal_cannot_connect"
+                details = {"portal_stage": client.stage, "portal_error": str(err)}
             else:
                 return self.async_update_reload_and_abort(entry, reason="portal_configured", data_updates={"portal_username": username, "portal_password": password, "portal_session": client.session_data, "portal_site_id": site_id})
-        return self.async_show_form(step_id=step_id, errors=errors, data_schema=vol.Schema({
+        return self.async_show_form(step_id=step_id, errors=errors, description_placeholders=details, data_schema=vol.Schema({
             vol.Required("portal_username", default=entry.data.get("portal_username", "")): str,
             vol.Required("portal_password"): secret_field(),
         }))

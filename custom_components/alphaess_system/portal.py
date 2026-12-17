@@ -47,7 +47,8 @@ def _endpoint(value):
             and not url.password
             and not url.query
             and not url.fragment
-            and url.path.rstrip("/") == "/api"
+            and not url.netloc.endswith(":")
+            and url.path.rstrip("/") in ("", "/api")
         )
     except ValueError:
         valid = False
@@ -158,6 +159,7 @@ class PortalClient:
         self._lock = asyncio.Lock()
         self._next_at, self._retry_at = 0, 0
         self.blocked = False
+        self.stage = "region discovery"
 
     async def _json(self, method, url, *, bearer=None, **kwargs):
         if self.clock() < self._retry_at:
@@ -184,7 +186,7 @@ class PortalClient:
                     raise PortalError("Portal rate limit cooldown is active", rate=True)
                 if response.status in (401, 403):
                     raise PortalError("Portal authentication rejected; reconfigure portal login", auth=True)
-                if response.status != 200:
+                if not 200 <= response.status < 300:
                     raise PortalError(f"Portal request failed (HTTP {response.status})")
                 body = bytearray()
                 while chunk := await response.content.read(16384):
@@ -226,6 +228,7 @@ class PortalClient:
         self.session_data = stored
 
     async def _login(self):
+        self.stage = "region discovery"
         route = await self._json("GET", REGION, params={"usernameOrEmail": self.username})
         endpoint = _endpoint(route.get("endPoint") if isinstance(route, dict) else None)
         padder = padding.PKCS7(128).padder()
@@ -236,6 +239,7 @@ class PortalClient:
             modes.CBC(hashlib.md5(self.username.encode()).digest()),
         ).encryptor()
         encoded = base64.b64encode(encryptor.update(raw) + encryptor.finalize()).decode()
+        self.stage = "password login"
         data = await self._json(
             "POST",
             endpoint + "/users-center/sessions",
@@ -248,6 +252,7 @@ class PortalClient:
             await self._login()
             return
         stored = self.session_data
+        self.stage = "saved session validation"
         endpoint = _endpoint(stored.get("endpoint"))
         if (
             not all(isinstance(stored.get(k), str) and stored[k] for k in ("access_token", "refresh_token"))
@@ -255,6 +260,7 @@ class PortalClient:
         ):
             raise PortalError("Portal saved session is invalid; reconfigure portal login", auth=True)
         if self.clock() >= stored["expires_at"]:
+            self.stage = "session refresh"
             try:
                 data = await self._json(
                     "POST", endpoint + "/users-center/sessions/refresh", json={"refreshToken": stored["refresh_token"]}
@@ -266,12 +272,13 @@ class PortalClient:
             else:
                 await self._save_token(endpoint, data)
 
-    async def _read(self, path):
+    async def _read(self, path, *, stage):
         async with self._lock:
             if self.blocked:
                 raise PortalError("Portal authentication needs reconfiguration", auth=True)
             try:
                 await self._authenticate()
+                self.stage = stage
                 return await self._json(
                     "GET", self.session_data["endpoint"] + path, bearer=self.session_data["access_token"]
                 )
@@ -281,7 +288,7 @@ class PortalClient:
                 raise
 
     async def discover_site(self):
-        sites = await self._read("/internal/v1/sites")
+        sites = await self._read("/internal/v1/sites", stage="site list")
         if not isinstance(sites, list) or len(sites) > 10:
             raise PortalError("Portal site list is invalid or exceeds the personal integration limit")
         matches = []
@@ -289,7 +296,7 @@ class PortalClient:
             if not isinstance(site, dict):
                 raise PortalError("Portal site list is invalid")
             identity = _site(site.get("id"))
-            devices = await self._read(f"/internal/v1/sites/{identity}/devices")
+            devices = await self._read(f"/internal/v1/sites/{identity}/devices", stage="device list")
             serials = set()
             units = devices.get("ess", []) if isinstance(devices, dict) else []
             if not isinstance(units, list):
@@ -306,6 +313,7 @@ class PortalClient:
                     )
             if self.master != self.follower and {self.master, self.follower} <= serials:
                 matches.append(identity)
+        self.stage = "site matching"
         if not matches:
             raise PortalError("Portal site must contain both configured inverters")
         if len(matches) != 1:
@@ -313,13 +321,13 @@ class PortalClient:
         return matches[0]
 
     async def read_status(self, site):
-        value = await self._read(f"/internal/v1/sites/{_site(site)}/real-status")
+        value = await self._read(f"/internal/v1/sites/{_site(site)}/real-status", stage="live status")
         if not isinstance(value, dict) or not isinstance(value.get("power"), dict):
             raise PortalError("Portal status response is invalid")
         return value
 
     async def read_settings(self, site):
-        value = await self._read(f"/internal/v1/sites/{_site(site)}/setting")
+        value = await self._read(f"/internal/v1/sites/{_site(site)}/setting", stage="site settings")
         if not isinstance(value, dict):
             raise PortalError("Portal settings response is invalid")
         return value

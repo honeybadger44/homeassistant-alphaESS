@@ -202,6 +202,36 @@ async def test_http_200_error_envelope_is_not_accepted_as_status():
         await client.read_status("site")
 
 
+@pytest.mark.parametrize("endpoint", ["https://au.alphaess.com", "https://au.alphaess.com/", "https://au.alphaess.com/api"])
+async def test_login_accepts_both_previously_supported_region_bases(endpoint):
+    client, session, _, _ = make_client([
+        Response({"endPoint": endpoint}), Response(token()), Response({"power": {"soc": 50}})
+    ])
+    await client.read_status("site")
+    assert session.calls[1][1] == endpoint.rstrip("/") + "/users-center/sessions"
+    assert session.calls[2][1] == endpoint.rstrip("/") + "/internal/v1/sites/site/real-status"
+
+
+async def test_successful_created_login_response_is_accepted():
+    client, _, _, _ = make_client([
+        Response({"endPoint": "https://au.alphaess.com/api"}), Response(token(), status=201), Response({"power": {"soc": 50}})
+    ])
+    assert (await client.read_status("site"))["power"]["soc"] == 50
+
+
+async def test_failure_stage_distinguishes_login_from_site_discovery():
+    client, _, _, _ = make_client([
+        Response({"endPoint": "https://au.alphaess.com"}), Response({}, status=401)
+    ])
+    with pytest.raises(PortalError):
+        await client.discover_site()
+    assert client.stage == "password login"
+    client, _, _, _ = make_client([Response({}, status=503)], saved())
+    with pytest.raises(PortalError):
+        await client.discover_site()
+    assert client.stage == "site list"
+
+
 def test_normalization_is_allowlisted_and_never_returns_account_identifiers():
     value = normalize_status(
         {

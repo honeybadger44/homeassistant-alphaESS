@@ -49,7 +49,7 @@
       "cannot_connect": "The API did not authenticate or could not be reached. Check credentials, binding and rate limits.",
       "need_systems": "Bind both inverters to this AppID in the AlphaESS developer portal.",
       "invalid_roles": "Choose two different bound inverters.",
-      "portal_cannot_connect": "Portal login, site matching or connection failed. Check your login and that both inverters appear under the same home. If rate limited, wait before trying again. Working OpenAPI readings are unchanged."
+      "portal_cannot_connect": "Portal setup stopped at {portal_stage}: {portal_error}. Existing OpenAPI readings are unchanged."
     },
     "abort": {
       "already_configured": "This AppID is already configured.",

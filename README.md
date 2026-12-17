@@ -1,4 +1,4 @@
-# AlphaESS System — hybrid monitoring 0.2.0
+# AlphaESS System — hybrid monitoring 0.2.1
 
 One Home Assistant device for your AlphaESS master/follower system. This personal
 fork retains the working OpenAPI readings and adds optional portal monitoring.
@@ -16,13 +16,13 @@ for control. Immediate portal actions and automatic telemetry fallback come late
    and re-add it. Its developer credentials, master/follower, capacities, entity
    IDs and local action inputs are preserved.
 3. Install this version through HACS after publishing it to the branch/release HACS
-   uses, or extract `alphaess-system-0.2.0-manual-install.zip` into the host folder
+   uses, or extract `alphaess-system-0.2.1-manual-install.zip` into the host folder
    mounted as `/config` inside your HA container. The resulting file must be
    `/config/custom_components/alphaess_system/manifest.json` inside the container.
    Keep your existing `.storage` directory. Do not copy a development checkout over
    the entire HA configuration folder.
 4. Restart the HA container using your normal Docker/Compose management method.
-   Confirm AlphaESS System reports version **0.2.0**.
+   Confirm AlphaESS System reports version **0.2.1**.
 5. Open **Settings → Devices & services → AlphaESS System**, then the existing
    entry's **three-dot menu → Reconfigure**. Enter your normal AlphaESS portal
    email and password. This is separate from the developer AppID/AppSecret.
@@ -121,7 +121,7 @@ That publishes the branch; it does not change your default branch. If HACS is
 using your existing `codex/alphaess-system` branch, merge this branch into that
 branch and push it, then download the update in HACS. If HACS uses the default
 branch, merge it there through GitHub before updating. Verify the installed
-manifest version is 0.2.0. The local ZIP is available without any GitHub changes.
+manifest version is 0.2.1. The local ZIP is available without any GitHub changes.
 Do not enable both the original `alphaess` integration and this one for controls.
 
 ## Development and licensing

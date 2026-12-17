@@ -251,3 +251,20 @@ async def test_changed_health_is_published_even_during_consecutive_failed_refres
     monitor.health = "authentication_required"
     monitor._async_refresh_finished()
     assert monitor.async_update_listeners.call_count == 2
+
+
+async def test_failed_portal_setup_reports_safe_stage_and_reason():
+    from custom_components.alphaess_system.config_flow import Flow
+    from custom_components.alphaess_system.portal import PortalError
+
+    entry = SimpleNamespace(data={"master": "M", "follower": "F"})
+    flow = Flow()
+    flow.hass, flow.context = MagicMock(), {}
+    flow._get_reconfigure_entry = MagicMock(return_value=entry)
+    with patch("custom_components.alphaess_system.config_flow.PortalClient") as cls, patch("custom_components.alphaess_system.config_flow.async_get_clientsession"):
+        cls.return_value.stage = "region discovery"
+        cls.return_value.discover_site = AsyncMock(side_effect=PortalError("Portal region endpoint is not trusted"))
+        result = await flow.async_step_reconfigure({"portal_username": "private@example.invalid", "portal_password": "private-password"})
+    assert result["description_placeholders"]["portal_stage"] == "region discovery"
+    assert result["description_placeholders"]["portal_error"] == "Portal region endpoint is not trusted"
+    assert "private-password" not in str(result) and "private@example.invalid" not in str(result)
