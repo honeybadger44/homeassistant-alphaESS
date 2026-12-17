@@ -22,6 +22,7 @@ class Flow(config_entries.ConfigFlow, domain=DOMAIN):
             self.credentials = {k: user_input[k].strip() for k in ("app_id", "app_secret")}
             client = ApiClient(async_get_clientsession(self.hass), **self.credentials)
             client.gate.blocked = False
+            client.gate.denied_serials.clear()
             try:
                 units = (await client.call("getEssList", {}))["data"]
                 self.units = (
@@ -91,6 +92,7 @@ class Flow(config_entries.ConfigFlow, domain=DOMAIN):
             secret = user_input["app_secret"].strip()
             client = ApiClient(async_get_clientsession(self.hass), entry.data["app_id"], secret)
             client.gate.blocked = False
+            client.gate.denied_serials.clear()
             try:
                 units = (await client.call("getEssList", {}))["data"]
                 serials = {u.get("sysSn") for u in units if isinstance(u, dict)} if isinstance(units, list) else set()

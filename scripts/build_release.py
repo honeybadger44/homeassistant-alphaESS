@@ -33,13 +33,18 @@ RUNTIME_FILES = (
 def build():
     manifest = json.loads((COMPONENT / "manifest.json").read_text(encoding="utf-8"))
     files = [COMPONENT / name for name in RUNTIME_FILES if (COMPONENT / name).is_file()]
-    files += [ROOT / "README.md", ROOT / "LICENSE", ROOT / "hacs.json"]
+    files += [ROOT / "LICENSE"]
     output = ROOT / "dist"
     output.mkdir(exist_ok=True)
     target = output / f"alphaess-system-{manifest['version']}-manual-install.zip"
     with ZipFile(target, "w", ZIP_DEFLATED) as archive:
         for path in sorted(files):
-            archive.write(path, path.relative_to(ROOT).as_posix())
+            name = (
+                "custom_components/alphaess_system/LICENSE"
+                if path == ROOT / "LICENSE"
+                else path.relative_to(ROOT).as_posix()
+            )
+            archive.write(path, name)
     digest = hashlib.sha256(target.read_bytes()).hexdigest()
     (output / "SHA256SUMS.json").write_text(json.dumps({target.name: digest}, indent=2) + "\n", encoding="utf-8")
     return target

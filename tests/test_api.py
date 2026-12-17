@@ -78,3 +78,20 @@ async def test_queued_start_that_missed_its_window_is_not_sent():
     with pytest.raises(ApiError, match="start time"):
         await api.call("setTimeChargeBySn", {"sysSn": "M"}, not_after=999)
     assert not session.calls
+
+
+async def test_follower_binding_failure_does_not_block_master_cleanup():
+    now = [1000]
+
+    async def sleep(seconds):
+        now[0] += seconds
+
+    session = Session({"code": 6005, "data": None})
+    api = ApiClient(session, "app", "secret", clock=lambda: now[0], sleep=sleep)
+    with pytest.raises(ApiError):
+        await api.call("getLastPowerData", {"sysSn": "FOLLOWER"})
+    assert not api.blocked
+    session.response.body = {"code": 200, "data": {}}
+    await api.call("getTimeChargeBySn", {"sysSn": "MASTER"})
+    await api.call("setTimeChargeBySn", {"sysSn": "MASTER"})
+    assert len(session.calls) == 3

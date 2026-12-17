@@ -30,6 +30,7 @@ class Gate:
         self.lock = asyncio.Lock()
         self.next_at = 0
         self.blocked = False
+        self.denied_serials = set()
 
 
 class ApiClient:
@@ -54,6 +55,8 @@ class ApiClient:
         async with self.gate.lock:
             if self.blocked:
                 raise ApiError("API credentials or binding require attention", code=6007)
+            if params.get("sysSn") in self.gate.denied_serials:
+                raise ApiError("This inverter needs its API binding repaired", code=6005)
             delay = self.gate.next_at - self.clock()
             if delay > 0:
                 await self.sleep(delay)
@@ -98,8 +101,10 @@ class ApiClient:
                     if not isinstance(body, dict) or type(body.get("code")) is not int:
                         raise ApiError("Unexpected API envelope", unknown=write)
                     code = body["code"]
-                    if code in (6002, 6005, 6007, 6009, 6010, 6012):
+                    if code in (6007, 6009, 6010, 6012):
                         self.gate.blocked = True
+                    if code in (6002, 6005) and params.get("sysSn"):
+                        self.gate.denied_serials.add(params["sysSn"])
                     if code == 6053:
                         self.gate.next_at = self.clock() + 60
                     if code != 200:

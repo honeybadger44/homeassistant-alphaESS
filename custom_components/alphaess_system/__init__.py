@@ -26,6 +26,7 @@ class Runtime:
     coordinator: Coordinator
     controller: Controller
     settings: dict
+    unsubscribe: object = None
 
 
 async def async_setup_entry(hass, entry):
@@ -43,27 +44,30 @@ async def async_setup_entry(hass, entry):
 
     controller = Controller(client, entry.data["master"], persist, record)
     coordinator.controller = controller
-    await coordinator.async_config_entry_first_refresh()
+    # Keep the recovery/cancel surface available even if a follower is offline.
+    # Ordinary refresh marks telemetry unavailable and starts reauth as needed;
+    # failing setup here would prevent an earlier action's expiry cleanup.
+    await coordinator.async_refresh()
     runtime = Runtime(coordinator, controller, {k: entry.options.get(k, v) for k, v in DEFAULTS.items()})
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = runtime
     register(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     async def maintain(now):
-        fresh = (
-            coordinator.last_success
-            and (dt_util.utcnow() - coordinator.last_success).total_seconds() < 180
-            and coordinator.last_update_success
-        )
-        soc = (coordinator.data or {}).get("soc") if fresh else None
+        soc = coordinator.fresh_soc(dt_util.utcnow(), controller.record.get("start"))
         try:
             await controller.tick(dt_util.now(), soc)
         except (ApiError, OSError, ValueError):
-            controller.error = "Cleanup was not confirmed. Check the vendor app and use Cancel before another action."
+            controller.error = (
+                "Schedule read unavailable; cleanup read will retry with backoff."
+                if controller.record.get("phase") == "stop_pending"
+                else "Cleanup was not confirmed. Check the vendor app and use Cancel before another action."
+            )
             _LOGGER.error("AlphaESS temporary-action cleanup was not confirmed; manual attention required")
         coordinator.async_update_listeners()
 
-    entry.async_on_unload(async_track_time_interval(hass, maintain, timedelta(seconds=30)))
+    runtime.unsubscribe = async_track_time_interval(hass, maintain, timedelta(seconds=30))
+    entry.async_on_unload(runtime.unsubscribe)
     # Startup itself performs no writes. Recovery cleanup runs on the timer
     # only for a durable prior action, never for a new installation.
     return True
@@ -72,6 +76,9 @@ async def async_setup_entry(hass, entry):
 async def async_unload_entry(hass, entry):
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
+    runtime = hass.data[DOMAIN][entry.entry_id]
+    runtime.unsubscribe()
+    await runtime.controller.close()
     hass.data[DOMAIN].pop(entry.entry_id, None)
     if not hass.data[DOMAIN]:
         for action in ("charge", "discharge", "cancel", "preview"):

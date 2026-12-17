@@ -19,6 +19,7 @@ def test_package_excludes_unexpected_runtime_json_and_private_files(tmp_path, mo
         assert "custom_components/alphaess_system/manifest.json" in archive.namelist()
         assert "custom_components/alphaess_system/credentials.json" not in archive.namelist()
         assert all(b"PRIVATE_SENTINEL" not in archive.read(name) for name in archive.namelist())
+        assert all(name.startswith("custom_components/alphaess_system/") for name in archive.namelist())
 
 
 def test_corrupt_journal_payload_cannot_be_used_for_cleanup(tmp_path):

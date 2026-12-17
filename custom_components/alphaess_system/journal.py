@@ -16,6 +16,7 @@ def load(filename):
         "start_attempted",
         "accepted",
         "stop_attempted",
+        "stop_pending",
         "start_rejected",
         "external_change",
     ):

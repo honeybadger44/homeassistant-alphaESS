@@ -107,3 +107,88 @@ async def test_cleanup_does_not_overwrite_a_new_external_schedule():
         await obj.cancel()
     assert len([c for c in client.calls if c[0] == "setTimeChargeBySn"]) == 1
     assert obj.state == "external_change"
+
+
+async def test_failed_cleanup_read_recovers_after_restart_without_retrying_a_write():
+    from custom_components.alphaess_system.api import ApiError
+
+    obj, client, saved = controller()
+    now = datetime.now(UTC)
+    await obj.start("charge", 500, 15, 90, now)
+    client.fail = ApiError("temporary read failure")
+    with pytest.raises(ApiError):
+        await obj.cancel()
+    assert obj.record["phase"] == "stop_pending"
+    client.fail = None
+    restored = Controller(client, "MASTER", obj.persist, obj.record.copy())
+    await restored.tick(now + timedelta(hours=2))
+    assert restored.state == "idle"
+    assert len([c for c in client.calls if c[0] == "setTimeChargeBySn"]) == 2
+    assert saved[-2]["phase"] == "stop_attempted"
+
+
+async def test_close_drains_inflight_action_and_rejects_queued_work():
+    import asyncio
+
+    obj, client, _ = controller()
+    entered, release = asyncio.Event(), asyncio.Event()
+    real_call = client.call
+
+    async def delayed(*args, **kwargs):
+        entered.set()
+        await release.wait()
+        return await real_call(*args, **kwargs)
+
+    client.call = delayed
+    start = asyncio.create_task(obj.start("charge", 500, 15, 90, datetime.now(UTC)))
+    await entered.wait()
+    closing = asyncio.create_task(obj.close())
+    await asyncio.sleep(0)
+    assert not closing.done()
+    release.set()
+    await asyncio.gather(start, closing)
+    count = len(client.calls)
+    with pytest.raises(ValueError, match="unloading"):
+        await obj.cancel()
+    await obj.tick(datetime.now(UTC) + timedelta(hours=3))
+    assert len(client.calls) == count
+
+
+async def test_malformed_cleanup_read_is_not_external_change_or_permission_to_restart():
+    from custom_components.alphaess_system.api import ApiError
+
+    obj, client, _ = controller()
+    await obj.start("charge", 500, 15, 90, datetime.now(UTC))
+    original = client.remote
+    client.remote = {}
+    with pytest.raises(ApiError):
+        await obj.cancel()
+    assert obj.record["phase"] == "stop_pending"
+    with pytest.raises(ValueError):
+        await obj.start("charge", 500, 15, 90, datetime.now(UTC))
+    client.remote = original
+    await obj.cancel()
+    assert obj.state == "idle"
+
+
+async def test_timeout_during_disable_post_is_not_automatically_repeated_after_restart():
+    from custom_components.alphaess_system.api import ApiError
+
+    obj, client, _ = controller()
+    now = datetime.now(UTC)
+    await obj.start("charge", 500, 15, 90, now)
+    original = client.call
+
+    async def timeout_on_disable(endpoint, params, **kwargs):
+        if endpoint == "setTimeChargeBySn":
+            raise ApiError("disable response lost", unknown=True)
+        return await original(endpoint, params, **kwargs)
+
+    client.call = timeout_on_disable
+    with pytest.raises(ApiError):
+        await obj.cancel()
+    assert obj.record["phase"] == "stop_attempted"
+    count = len(client.calls)
+    restored = Controller(client, "MASTER", obj.persist, obj.record.copy())
+    await restored.tick(now + timedelta(days=1))
+    assert restored.state == "unknown" and len(client.calls) == count

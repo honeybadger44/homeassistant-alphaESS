@@ -32,11 +32,17 @@ class Action(SystemEntity, ButtonEntity):
     @property
     def available(self):
         if self.key == "cancel":
-            return self.runtime.controller.record.get("phase") in ("accepted", "start_attempted", "stop_attempted")
+            return self.runtime.controller.record.get("phase") in (
+                "accepted",
+                "start_attempted",
+                "stop_pending",
+                "stop_attempted",
+            )
         return (
             super().available
             and not self.runtime.controller.client.blocked
-            and self.runtime.controller.record.get("phase") not in ("accepted", "start_attempted", "stop_attempted")
+            and self.runtime.controller.record.get("phase")
+            not in ("accepted", "start_attempted", "stop_pending", "stop_attempted")
         )
 
     async def async_press(self):

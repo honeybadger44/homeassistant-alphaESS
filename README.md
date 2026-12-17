@@ -89,6 +89,9 @@ presented as a guaranteed native one-shot command.
 An atomic nonsecret `.storage/alphaess_system_<hash>.json` journal is saved before
 each start/cleanup attempt. Restart monitoring recovers prior actions; an expired
 prior action can trigger cleanup. Ambiguous writes are not automatically retried.
+Read failures before a cleanup write are retried with 60–900 second backoff;
+they do not count as an ambiguous write attempt. An offline/unbound follower does
+not prevent cleanup requests to a still-accessible master.
 Use Cancel explicitly and check the vendor app when outcome is uncertain.
 **Cancel and verify before disabling/uninstalling this integration.**
 
