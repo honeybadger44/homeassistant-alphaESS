@@ -27,34 +27,6 @@ async def test_new_setup_stores_api_credentials_and_roles_without_writes():
     assert result["data"]["master"] == "M" and result["title"] == "AlphaESS System"
 
 
-async def test_power_polling_and_cached_energy_without_configuration_reads():
-    from custom_components.alphaess_system.coordinator import Coordinator
-
-    entry = MagicMock()
-    entry.data = {
-        "master": "M",
-        "follower": "F",
-        "master_capacity": 19.2,
-        "follower_capacity": 19.2,
-        "site_scope": "master",
-    }
-    client = MagicMock(blocked=False)
-    client.call = AsyncMock(
-        side_effect=[
-            {"data": {"soc": 50, "pbat": 500}},
-            {"data": {"soc": 60, "pbat": 300}},
-            {"data": {}},
-            {"data": {}},
-            {"data": {"soc": 50, "pbat": 500}},
-            {"data": {"soc": 60, "pbat": 300}},
-        ]
-    )
-    obj = Coordinator(MagicMock(), entry, client)
-    a = await obj._async_update_data()
-    await obj._async_update_data()
-    assert a["soc"] == 55 and a["battery_power"] == 800
-    assert [x.args[0] for x in client.call.await_args_list].count("getOneDateEnergyBySn") == 2
-    assert all(x.args[0] in {"getLastPowerData", "getOneDateEnergyBySn"} for x in client.call.await_args_list)
 
 
 def test_all_entities_share_one_device_and_no_follower_controls():

@@ -44,7 +44,7 @@ async def test_signed_requests_shared_pacing_and_redirects_disabled():
     a = ApiClient(session, "app", "secret", clock=lambda: now[0], sleep=sleep)
     b = ApiClient(session, "app", "secret", clock=lambda: now[0], sleep=sleep)
     await a.call("getEssList", {})
-    await b.call("getLastPowerData", {"sysSn": "M"})
+    await b.call("getOneDateEnergyBySn", {"sysSn": "M", "queryDate": "2026-12-18"})
     assert waits == [15]
     kwargs = session.calls[0][1]
     assert kwargs["allow_redirects"] is False

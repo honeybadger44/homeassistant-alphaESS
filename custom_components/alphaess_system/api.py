@@ -15,7 +15,7 @@ from weakref import WeakKeyDictionary
 import aiohttp
 
 BASE = "https://openapi.alphaess.com/api/"
-READS = {"getEssList", "getLastPowerData", "getOneDateEnergyBySn"}
+READS = {"getEssList", "getOneDateEnergyBySn"}
 _GATES = WeakKeyDictionary()
 
 

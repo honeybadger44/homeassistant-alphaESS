@@ -24,7 +24,6 @@ async def async_get_config_entry_diagnostics(hass, entry):
         "telemetry_available": coordinator.last_update_success,
         "members": {
             role: {
-                "power": {k: value.get("power", {}).get(k) for k in ("soc", "pbat", "ppv", "pgrid", "pload")},
                 "energy": {
                     k: value.get("energy", {}).get(k)
                     for k in ("epv", "eInput", "eOutput", "eCharge", "eDischarge", "eGridCharge")

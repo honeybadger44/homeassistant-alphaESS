@@ -1,11 +1,21 @@
 """Essential measurements and explicit command uncertainty."""
 
+from datetime import UTC, datetime
+
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import EntityCategory
 
 from .diagnostics import portal_diagnostics
 from .entity import SystemEntity
-from .model import DOMAIN, ENERGY
+from .model import DOMAIN, ENERGY, numeric
+
+LIVE_FIELDS = {
+    "soc": "soc",
+    "battery_power": "battery_w",
+    "grid_power": "grid_w",
+    "home_power": "home_w",
+    "solar_power": "solar_w",
+}
 
 METRICS = {
     "soc": ("Battery SOC", "%", SensorDeviceClass.BATTERY),
@@ -26,7 +36,14 @@ METRICS = {
 async def async_setup_entry(hass, entry, async_add_entities):
     runtime = hass.data[DOMAIN][entry.entry_id]
     coordinator = runtime.coordinator
-    async_add_entities([Reading(coordinator, key) for key in METRICS] + [Status(runtime), LastUpdate(coordinator), PortalStatus(runtime)])
+    async_add_entities(
+        [Reading(runtime, key) for key in METRICS]
+        + [
+            Status(runtime),
+            LastUpdate(runtime.portal if runtime.portal is not None else coordinator),
+            PortalStatus(runtime),
+        ]
+    )
 
 
 class PortalStatus(SystemEntity, SensorEntity):
@@ -35,7 +52,9 @@ class PortalStatus(SystemEntity, SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, runtime):
-        super().__init__(runtime.portal if runtime.portal is not None else runtime.coordinator, "portal_monitor", "Portal Monitor")
+        super().__init__(
+            runtime.portal if runtime.portal is not None else runtime.coordinator, "portal_monitor", "Portal Monitor"
+        )
         self.portal = runtime.portal
 
     @property
@@ -52,9 +71,11 @@ class PortalStatus(SystemEntity, SensorEntity):
 
 
 class Reading(SystemEntity, SensorEntity):
-    def __init__(self, coordinator, key):
+    def __init__(self, runtime, key):
         name, unit, device_class = METRICS[key]
+        coordinator = runtime.portal if key in LIVE_FIELDS and runtime.portal is not None else runtime.coordinator
         super().__init__(coordinator, key, name)
+        self.runtime = runtime
         self._attr_native_unit_of_measurement = unit
         self._attr_device_class = device_class
         self._attr_state_class = (
@@ -67,16 +88,54 @@ class Reading(SystemEntity, SensorEntity):
 
     @property
     def native_value(self):
+        if self.key in LIVE_FIELDS:
+            if self.runtime.portal is None:
+                return None
+            value = numeric((self.runtime.portal.data or {}).get(LIVE_FIELDS[self.key]))
+            return None if self.key == "home_power" and value is not None and value < 0 else value
+        if self.key == "capacity":
+            data = self.runtime.coordinator.entry.data
+            caps = [numeric(data.get(role + "_capacity")) for role in ("master", "follower")]
+            return sum(caps) if all(v is not None and v > 0 for v in caps) else None
         return (self.coordinator.data or {}).get(self.key)
 
     @property
     def available(self):
+        if self.key == "capacity":
+            return self.native_value is not None
+        if self.key in LIVE_FIELDS and self.runtime.portal is None:
+            return False
+        if self.key in LIVE_FIELDS:
+            try:
+                observed = datetime.fromisoformat((self.coordinator.data or {}).get("observed_at", ""))
+                if observed.tzinfo is None or not -30 <= (datetime.now(UTC) - observed).total_seconds() <= 180:
+                    return False
+            except (TypeError, ValueError):
+                return False
         return super().available and self.native_value is not None
+
+    @property
+    def extra_state_attributes(self):
+        if self.key in LIVE_FIELDS:
+            return {
+                "measurement_source": "portal_whole_home",
+                "observed_at": (self.coordinator.data or {}).get("observed_at"),
+                **(
+                    {"measurement_note": "Vendor home consumption may be incomplete while solar is unmetered"}
+                    if self.key == "home_power"
+                    else {}
+                ),
+            }
+        return {
+            "measurement_source": "configured_capacities" if self.key == "capacity" else "official_api_daily_counters"
+        }
 
 
 class Status(SystemEntity, SensorEntity):
     def __init__(self, runtime):
-        super().__init__(runtime.portal if runtime.portal is not None else runtime.coordinator, "control_status", "Control Status")
+        super().__init__(
+            runtime.portal if runtime.portal is not None else runtime.coordinator, "control_status", "Control Status"
+        )
         self.runtime = runtime
 
     @property

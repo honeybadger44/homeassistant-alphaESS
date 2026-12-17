@@ -26,7 +26,7 @@ class PortalMonitor(DataUpdateCoordinator):
             logging.getLogger(__name__),
             name="AlphaESS Portal Monitor",
             config_entry=entry,
-            update_interval=timedelta(minutes=5),
+            update_interval=timedelta(seconds=60),
         )
 
     def _async_refresh_finished(self):
@@ -49,9 +49,7 @@ class PortalMonitor(DataUpdateCoordinator):
 
     def async_command_finished(self):
         if self.last_update_success:
-            self.update_interval = timedelta(
-                seconds=60 if self.controller.pending or (self.data or {}).get("dispatching") else 300
-            )
+            self.update_interval = timedelta(seconds=60)
             # Reschedule with the faster interval without inventing new samples.
             self.async_set_updated_data(self.data)
         else:
@@ -89,9 +87,5 @@ class PortalMonitor(DataUpdateCoordinator):
             raise UpdateFailed(str(err)) from None
         self.health, self.failures = "connected", 0
         self.last_success = now
-        self.update_interval = timedelta(
-            seconds=60
-            if result.get("dispatching") or (self.controller is not None and self.controller.pending)
-            else 300
-        )
+        self.update_interval = timedelta(seconds=60)
         return result

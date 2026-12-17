@@ -20,13 +20,13 @@
       },
       "system": {
         "title": "Configure one battery system",
-        "description": "Choose the master (all commands go here) and follower. Capacities are individual battery capacities in kWh, used for weighted SOC. Shared site values use the master by default; choose summing only when grid, house, solar and daily energy readings are independent per unit. Battery powers are summed; verify their scope during commissioning.",
+        "description": "Choose the master and follower belonging to one portal home. Capacities are individual kWh and are added once for installed capacity. Live SOC and power come directly from the whole-home portal API without combining inverters. The scope choice below affects official API daily energy counters only.",
         "data": {
           "master": "Master inverter",
           "follower": "Follower inverter",
           "master_capacity": "Master battery capacity (kWh)",
           "follower_capacity": "Follower battery capacity (kWh)",
-          "site_scope": "Site measurement scope"
+          "site_scope": "Daily energy counter scope"
         }
       },
       "reauth_confirm": {

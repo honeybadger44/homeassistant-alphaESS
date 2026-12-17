@@ -24,23 +24,11 @@ def complete_sum(values):
 
 
 def aggregate(units, capacities, scope, today):
-    powers = {role: units.get(role, {}).get("power", {}) for role in ROLES}
     caps = [numeric(capacities.get(role)) for role in ROLES]
     capacity = complete_sum(caps)
     if any(c is None or c <= 0 for c in caps):
         capacity = None
-    socs = [numeric(powers[role].get("soc")) for role in ROLES]
-    soc = None
-    if capacity and all(s is not None and 0 <= s <= 100 for s in socs):
-        soc = sum(s * c for s, c in zip(socs, caps)) / capacity
-    result = {
-        "soc": soc,
-        "capacity": capacity,
-        "battery_power": complete_sum([numeric(powers[r].get("pbat")) for r in ROLES]),
-    }
-    for name, field in (("grid_power", "pgrid"), ("home_power", "pload"), ("solar_power", "ppv")):
-        values = [numeric(powers[r].get(field)) for r in ROLES]
-        result[name] = complete_sum(values) if scope == "sum" else values[0]
+    result = {"capacity": capacity}
     for name, field in ENERGY.items():
         values = []
         for role in ROLES:

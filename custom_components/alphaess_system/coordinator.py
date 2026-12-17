@@ -1,4 +1,4 @@
-"""Power every minute, energy every fifteen minutes; no configuration polling."""
+"""Official API daily energy only; live readings come from the whole-home portal."""
 
 import logging
 import time
@@ -24,7 +24,7 @@ class Coordinator(DataUpdateCoordinator):
             logging.getLogger(__name__),
             name="AlphaESS System",
             config_entry=entry,
-            update_interval=timedelta(seconds=60),
+            update_interval=timedelta(minutes=15),
         )
 
     async def _async_update_data(self):
@@ -32,13 +32,10 @@ class Coordinator(DataUpdateCoordinator):
         units = {}
         try:
             for role in ROLES:
-                power = (await self.client.call("getLastPowerData", {"sysSn": self.entry.data[role]}))["data"]
-                if not isinstance(power, dict):
-                    raise ApiError("Missing power response")
                 previous = self.units.get(role, {})
-                units[role] = {"power": power, "energy": previous.get("energy", {}), "day": previous.get("day")}
-            # Power first: do not put slow daily reads between master/follower.
-            for role in ROLES:
+                units[role] = {"energy": previous.get("energy", {}), "day": previous.get("day")}
+                if role == "follower" and self.entry.data["site_scope"] != "sum":
+                    continue
                 today = dt_util.now().date().isoformat()
                 if role in self.energy_denied:
                     continue
@@ -60,11 +57,11 @@ class Coordinator(DataUpdateCoordinator):
             if self.client.blocked:
                 raise ConfigEntryAuthFailed("API credentials or binding need attention") from None
             self.failures += 1
-            self.update_interval = timedelta(seconds=min(900, 60 * 2 ** min(self.failures, 4)))
+            self.update_interval = timedelta(seconds=min(3600, 900 * 2 ** min(self.failures, 4)))
             raise UpdateFailed("Telemetry read failed; polling backed off") from None
         self.units = units
         self.failures = 0
-        self.update_interval = timedelta(seconds=60)
+        self.update_interval = timedelta(minutes=15)
         self.last_success = dt_util.utcnow()
         return aggregate(
             units,

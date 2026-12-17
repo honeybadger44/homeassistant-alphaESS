@@ -1,7 +1,7 @@
-# AlphaESS System — immediate portal control 0.3.0
+# AlphaESS System â€” immediate portal control 0.3.1
 
-One HA device for your master/follower system. Essential readings remain on the
-official OpenAPI. Charge, discharge and Stop use native portal one-off dispatch.
+One HA device for your master/follower system. Live readings come directly from the whole-home portal API; daily energy remains
+on the official OpenAPI. Charge, discharge and Stop use native portal one-off dispatch.
 No recurring schedule editor, schedule writes, journal loader or legacy-status
 warnings remain. Existing API/portal login, assignments and entity IDs are kept.
 
@@ -12,10 +12,10 @@ warnings remain. Existing API/portal login, assignments and entity IDs are kept.
    from previous tests; this integration does not change or disable them.
 2. Update through HACS from the branch/release you publish. Alternatively replace
    only `/config/custom_components/alphaess_system` with the component directory
-   from `alphaess-system-0.3.0-manual-install.zip` while HA is stopped. Do not replace
+   from `alphaess-system-0.3.1-manual-install.zip` while HA is stopped. Do not replace
    `/config` or `.storage`. Replacing the component folder removes unused old files.
-3. Restart HA and verify **0.3.0**. Keep the existing integration entry. Portal login
-   already configured in 0.2.x carries forward; otherwise use its three-dot menu →
+3. Restart HA and verify **0.3.1**. Keep the existing integration entry. Portal login
+   already configured in 0.2.x carries forward; otherwise use its three-dot menu â†’
    **Reconfigure** to add your portal email/password.
 4. The obsolete repair notice is cleared automatically. Old journal files are not
    read, replayed or needed; they have no effect. No battery command runs on upgrade.
@@ -32,16 +32,16 @@ Set the local inputs and use **Start Charge**, **Start Discharge**, or
 
 | Input | Meaning |
 | --- | --- |
-| Charge/Discharge Power | Whole battery W; 1–5000 W software cap |
-| Duration | 1–720 whole minutes from now; no 15-minute snapping |
-| Charge Target SOC | Upper charge cutoff, 10–100% |
-| Discharge Target SOC | Lower discharge cutoff, 10–100% |
+| Charge/Discharge Power | Whole battery W; 1â€“5000 W software cap |
+| Duration | 1â€“720 whole minutes from now; no 15-minute snapping |
+| Charge Target SOC | Upper charge cutoff, 10â€“100% |
+| Discharge Target SOC | Lower discharge cutoff, 10â€“100% |
 
 Limits above are local software guards, not verified hardware/vendor maxima.
 The old saved input values carry over; check Duration before your first action.
 Discharge power is battery output, not a promised net-grid-export amount.
 
-Developer Tools → Actions supports:
+Developer Tools â†’ Actions supports:
 
 ```yaml
 action: alphaess_system.charge
@@ -105,21 +105,26 @@ No physical tests or commands were run during development.
 
 ## Readings and polling
 
-OpenAPI power remains on its nominal 60-second cycle, daily energy on 15 minutes,
-with requests serialized at least 15 seconds apart. Existing aggregation selection
-and history are preserved; known incorrect vendor solar data is not corrected.
+Live SOC, battery W, grid W, home W and solar W come directly from the portal
+whole-home real-status response. No inverter power summing, SOC averaging or
+reconstructed household consumption. Installed capacity adds the two configured
+capacities once. Existing entity IDs and history remain.
 
-Portal status polls every five minutes idle, every minute while dispatching or a
-command is pending. A user action performs bounded preflight and confirmation
-reads. Requests are serialized with a one-second minimum transport gap. Mode is
-read on connection, action transitions and every 30 minutes; failed optional mode
-reads back off. Rate limiting honours Retry-After; read failures back off. These
-are conservative defaults, not claimed vendor quotas. No automatic source switching
-is included yet.
+Portal status polls every minute. Missing, failed or old site observations make
+live entities unavailable; there is no fallback to combined per-inverter values.
+Raw vendor readings remain in Portal Monitor/diagnostics. Negative home consumption
+is unavailable rather than a plausible load. A reported zero still means the
+vendor reports zero, not proof your home consumes nothing. With unmetered solar,
+household consumption and solar remain limited by the installed metering. Battery
+power reflects actual net battery flow, not reconstructed gross solar or house use.
 
-Portal Monitor remains a diagnostic sensor with allowlisted site readings, backend
-health and observation/retrieval times. Site values already include the pair and
-are never summed again. Cached values during failures are not current readings.
+Official API polling is daily energy only, every 15 minutes. Master counters are
+used by default; the existing explicit independent-unit sum option is preserved
+for energy only. These counters are not newly validated site totals. Individual
+getLastPowerData calls and live aggregation have been removed. Requests remain
+serialized at least 15 seconds apart. Mode reads remain on action transitions
+and every 30 minutes; optional errors back off. Honour Retry-After and connection
+backoff. No added polls are needed for each sensor: they share one site snapshot.
 
 ## Credentials and deployment
 
