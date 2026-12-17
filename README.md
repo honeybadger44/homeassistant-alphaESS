@@ -1,4 +1,4 @@
-# AlphaESS System â€” immediate portal control 0.3.1
+# AlphaESS System — immediate portal control 0.4.0
 
 One HA device for your master/follower system. Live readings come directly from the whole-home portal API; daily energy remains
 on the official OpenAPI. Charge, discharge and Stop use native portal one-off dispatch.
@@ -12,10 +12,10 @@ warnings remain. Existing API/portal login, assignments and entity IDs are kept.
    from previous tests; this integration does not change or disable them.
 2. Update through HACS from the branch/release you publish. Alternatively replace
    only `/config/custom_components/alphaess_system` with the component directory
-   from `alphaess-system-0.3.1-manual-install.zip` while HA is stopped. Do not replace
+   from `alphaess-system-0.4.0-manual-install.zip` while HA is stopped. Do not replace
    `/config` or `.storage`. Replacing the component folder removes unused old files.
-3. Restart HA and verify **0.3.1**. Keep the existing integration entry. Portal login
-   already configured in 0.2.x carries forward; otherwise use its three-dot menu â†’
+3. Restart HA and verify **0.4.0**. Keep the existing integration entry. Portal login
+   already configured in 0.2.x carries forward; otherwise use its three-dot menu →
    **Reconfigure** to add your portal email/password.
 4. The obsolete repair notice is cleared automatically. Old journal files are not
    read, replayed or needed; they have no effect. No battery command runs on upgrade.
@@ -32,16 +32,16 @@ Set the local inputs and use **Start Charge**, **Start Discharge**, or
 
 | Input | Meaning |
 | --- | --- |
-| Charge/Discharge Power | Whole battery W; 1â€“5000 W software cap |
-| Duration | 1â€“720 whole minutes from now; no 15-minute snapping |
-| Charge Target SOC | Upper charge cutoff, 10â€“100% |
-| Discharge Target SOC | Lower discharge cutoff, 10â€“100% |
+| Charge/Discharge Power | Whole battery W; 1–5000 W software cap |
+| Duration | 1–720 whole minutes from now; no 15-minute snapping |
+| Charge Target SOC | Upper charge cutoff, 10–100% |
+| Discharge Target SOC | Lower discharge cutoff, 10–100% |
 
 Limits above are local software guards, not verified hardware/vendor maxima.
 The old saved input values carry over; check Duration before your first action.
 Discharge power is battery output, not a promised net-grid-export amount.
 
-Developer Tools â†’ Actions supports:
+Developer Tools → Actions supports:
 
 ```yaml
 action: alphaess_system.charge
@@ -65,6 +65,40 @@ matched site's `charge-control`. Stop POSTs only `strategy: Standby`. No working
 mode, schedules or follower-specific configuration is written. An existing
 dispatch must be stopped before a new start. Stop refuses VPP/other dispatch
 sources; it can stop an immediate action you started in the vendor app too.
+
+## Latest and rolling power sensors
+
+Latest cloud snapshots are labelled Latest, rather than instantaneous. Added:
+
+- Grid Import Power (Latest) and Grid Export Power (Latest), each positive W.
+- Net Battery Power (15 min Rolling Average).
+- Grid Import Power (15 min Rolling Average).
+- Grid Export Power (15 min Rolling Average).
+
+Grid direction is split before averaging so import/export do not cancel. These
+are power means in W, not energy totals or billing counters. Each mean uses the
+newest valid distinct observation in each UTC minute over a sliding 900 seconds.
+Extra reads cannot overweight a minute. Missing, invalid, duplicate, out-of-order
+and future observations add nothing; measured zeroes count. No gap filling.
+
+A mean is available at 12 samples spanning 720 seconds with the latest no more
+than 120 seconds old. Attributes expose sample_count, quality, span, age and
+sample_coverage_percent (count/15 capped at 100%, not continuous time coverage).
+A sliding window may intersect 16 minute buckets. States warm up after restart;
+insufficient/stale numeric means are unavailable. A local 30-second timer expires
+stale values during network backoff without making additional HTTP requests.
+
+Dispatch remains independent: 1-720 whole minutes, no 15-minute snapping. A saved
+Duration of 15 is just an input value; change it to 5, 7 or any valid whole minute.
+
+For a household balance using SolaX, the AC-side relation is approximately:
+
+`house = solar + grid import - grid export + battery discharge - battery charge`
+
+This requires matching site boundaries, coverage of all solar, aligned readings
+and allowance for conversion losses. Do not substitute AlphaESS's blind home or
+solar fields. No foreign entity is selected automatically in this release.
+See [rolling sensor details](docs/rolling-power-0.4.0.md).
 
 ## What Control Status means
 
