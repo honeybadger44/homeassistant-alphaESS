@@ -1,0 +1,42 @@
+{
+  "title": "AlphaESS System",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect the official AlphaESS API",
+        "description": "AppID and AppSecret are stored readably in Home Assistant configuration and backups. These are developer credentials, not your portal password. Disable the old AlphaESS integration first. Setup sends no control commands.",
+        "data": {
+          "app_id": "Developer AppID",
+          "app_secret": "Developer AppSecret"
+        }
+      },
+      "system": {
+        "title": "Configure one battery system",
+        "description": "Choose the master (all commands go here) and follower. Capacities are individual battery capacities in kWh, used for weighted SOC. Shared site values use the master by default; choose summing only when grid, house, solar and daily energy readings are independent per unit. Battery powers are summed; verify their scope during commissioning.",
+        "data": {
+          "master": "Master inverter",
+          "follower": "Follower inverter",
+          "master_capacity": "Master battery capacity (kWh)",
+          "follower_capacity": "Follower battery capacity (kWh)",
+          "site_scope": "Site measurement scope"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Update developer secret",
+        "description": "The replacement AppSecret is stored in HA configuration/backups.",
+        "data": {
+          "app_secret": "Developer AppSecret"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "The API did not authenticate or could not be reached. Check credentials, binding and rate limits.",
+      "need_systems": "Bind both inverters to this AppID in the AlphaESS developer portal.",
+      "invalid_roles": "Choose two different bound inverters."
+    },
+    "abort": {
+      "already_configured": "This AppID is already configured.",
+      "reauth_successful": "Developer secret updated."
+    }
+  }
+}

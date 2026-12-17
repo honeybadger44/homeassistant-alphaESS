@@ -1,0 +1,12 @@
+{
+  "domain": "alphaess_system",
+  "name": "AlphaESS System",
+  "codeowners": ["@honeybadger44"],
+  "config_flow": true,
+  "documentation": "https://github.com/honeybadger44/homeassistant-alphaESS",
+  "integration_type": "hub",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/honeybadger44/homeassistant-alphaESS/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

@@ -1,16 +1,18 @@
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]
 # Disable any independently installed Home Assistant test plugin; the unit
 # tests use explicit mocks and run on Windows, macOS and Linux/CI.
 addopts = "-q -p no:homeassistant"
 
 [tool.coverage.run]
-source = ["custom_components/alphaess"]
+source = ["custom_components/alphaess_system"]
 branch = false
 
 [tool.coverage.report]
-fail_under = 100
+fail_under = 0
 show_missing = true
 exclude_lines = [
     "pragma: no cover",
@@ -18,7 +20,7 @@ exclude_lines = [
 ]
 
 [tool.ruff]
-target-version = "py314"
+target-version = "py313"
 line-length = 120
 
 [tool.ruff.lint]

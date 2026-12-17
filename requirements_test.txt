@@ -1,6 +1,4 @@
-homeassistant>=2026.11.0
-pytest
-pytest-asyncio
-pytest-cov
-pytest-freezer
-ruff
+homeassistant==2025.12.5
+pytest>=8,<10
+pytest-asyncio>=1,<2
+ruff>=0.12

@@ -1,0 +1,188 @@
+{
+  "charge": {
+    "name": "Start temporary charge",
+    "description": "Replaces the master periodic schedule using local inputs or supplied overrides. The opposite schedule is disabled. API acceptance does not prove physical execution.",
+    "fields": {
+      "config_entry_id": {
+        "name": "Integration entry",
+        "description": "Optional when exactly one AlphaESS System entry is loaded.",
+        "selector": {
+          "config_entry": {
+            "integration": "alphaess_system"
+          }
+        }
+      },
+      "power": {
+        "name": "Battery power",
+        "description": "Whole watts, 1\u20135000 W software test cap; master/pair scope requires commissioning.",
+        "selector": {
+          "number": {
+            "min": 1,
+            "max": 5000,
+            "step": 1,
+            "unit_of_measurement": "W",
+            "mode": "box"
+          }
+        }
+      },
+      "duration": {
+        "name": "Duration",
+        "description": "Minutes in 15-minute steps. Window starts at the next quarter hour.",
+        "selector": {
+          "number": {
+            "min": 15,
+            "max": 720,
+            "step": 15,
+            "unit_of_measurement": "min",
+            "mode": "box"
+          }
+        }
+      },
+      "target_soc": {
+        "name": "Target SOC",
+        "description": "Upper cutoff for charge, lower cutoff for discharge.",
+        "selector": {
+          "number": {
+            "min": 10,
+            "max": 100,
+            "unit_of_measurement": "%",
+            "mode": "box"
+          }
+        }
+      }
+    }
+  },
+  "discharge": {
+    "name": "Start temporary discharge",
+    "description": "Replaces the master periodic schedule using local inputs or supplied overrides. The opposite schedule is disabled. API acceptance does not prove physical execution.",
+    "fields": {
+      "config_entry_id": {
+        "name": "Integration entry",
+        "description": "Optional when exactly one AlphaESS System entry is loaded.",
+        "selector": {
+          "config_entry": {
+            "integration": "alphaess_system"
+          }
+        }
+      },
+      "power": {
+        "name": "Battery power",
+        "description": "Whole watts, 1\u20135000 W software test cap; master/pair scope requires commissioning.",
+        "selector": {
+          "number": {
+            "min": 1,
+            "max": 5000,
+            "step": 1,
+            "unit_of_measurement": "W",
+            "mode": "box"
+          }
+        }
+      },
+      "duration": {
+        "name": "Duration",
+        "description": "Minutes in 15-minute steps. Window starts at the next quarter hour.",
+        "selector": {
+          "number": {
+            "min": 15,
+            "max": 720,
+            "step": 15,
+            "unit_of_measurement": "min",
+            "mode": "box"
+          }
+        }
+      },
+      "target_soc": {
+        "name": "Target SOC",
+        "description": "Upper cutoff for charge, lower cutoff for discharge.",
+        "selector": {
+          "number": {
+            "min": 10,
+            "max": 100,
+            "unit_of_measurement": "%",
+            "mode": "box"
+          }
+        }
+      }
+    }
+  },
+  "cancel": {
+    "name": "Cancel temporary action",
+    "description": "Disables both periodic flags only if the period lists still match this action. Does not change the overall vendor working mode.",
+    "fields": {
+      "config_entry_id": {
+        "name": "Integration entry",
+        "description": "Optional when exactly one AlphaESS System entry is loaded.",
+        "selector": {
+          "config_entry": {
+            "integration": "alphaess_system"
+          }
+        }
+      }
+    }
+  },
+  "preview": {
+    "name": "Preview temporary action",
+    "description": "Returns calculated times and exact proposed payload. No requests or writes are sent.",
+    "fields": {
+      "action": {
+        "name": "Action",
+        "required": true,
+        "selector": {
+          "select": {
+            "options": [
+              "charge",
+              "discharge"
+            ]
+          }
+        }
+      },
+      "config_entry_id": {
+        "name": "Integration entry",
+        "description": "Optional when exactly one AlphaESS System entry is loaded.",
+        "selector": {
+          "config_entry": {
+            "integration": "alphaess_system"
+          }
+        }
+      },
+      "power": {
+        "name": "Battery power",
+        "description": "Whole watts, 1\u20135000 W software test cap; master/pair scope requires commissioning.",
+        "selector": {
+          "number": {
+            "min": 1,
+            "max": 5000,
+            "step": 1,
+            "unit_of_measurement": "W",
+            "mode": "box"
+          }
+        }
+      },
+      "duration": {
+        "name": "Duration",
+        "description": "Minutes in 15-minute steps. Window starts at the next quarter hour.",
+        "selector": {
+          "number": {
+            "min": 15,
+            "max": 720,
+            "step": 15,
+            "unit_of_measurement": "min",
+            "mode": "box"
+          }
+        }
+      },
+      "target_soc": {
+        "name": "Target SOC",
+        "description": "Upper cutoff for charge, lower cutoff for discharge.",
+        "selector": {
+          "number": {
+            "min": 10,
+            "max": 100,
+            "unit_of_measurement": "%",
+            "mode": "box"
+          }
+        }
+      }
+    }
+  }
+}

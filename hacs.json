@@ -1,5 +1,5 @@
 {
-    "name": "AlphaESS Energy Storage System",
-    "content_in_root": false,
-    "homeassistant": "2026.11.0"
+  "name": "AlphaESS System (Personal)",
+  "content_in_root": false,
+  "homeassistant": "2025.12.5"
 }

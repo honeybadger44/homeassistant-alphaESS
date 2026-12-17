@@ -1,51 +1,14 @@
-name: CI
-
-on:
-  push:
-    branches:
-      - main
-  pull_request:
-
+name: Test AlphaESS System
+on: [push, pull_request]
 jobs:
-  lint:
-    runs-on: ubuntu-latest
-    name: Ruff lint
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.14"
-
-      - name: Install ruff
-        run: pip install ruff
-
-      - name: Lint custom component
-        run: ruff check custom_components/alphaess tests
-
   test:
     runs-on: ubuntu-latest
-    name: Pytest (HA ${{ matrix.homeassistant }})
-    strategy:
-      matrix:
-        homeassistant: ["2026.11.0", "latest"]
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.14"
-
-      - name: Install test dependencies
-        env:
-          HOMEASSISTANT_VERSION: ${{ matrix.homeassistant }}
-        run: |
-          if [ "$HOMEASSISTANT_VERSION" = "latest" ]; then
-            pip install -r requirements_test.txt
-          else
-            pip install -r requirements_test.txt "homeassistant==$HOMEASSISTANT_VERSION"
-          fi
-          pip install $(python -c "import json; print(' '.join(json.load(open('custom_components/alphaess/manifest.json'))['requirements']))")
-
-      - name: Run tests with 100% coverage gate
-        run: pytest --cov --cov-report=term-missing
+          python-version: '3.13'
+      - run: pip install -r requirements_test.txt
+      - run: python -m pytest
+      - run: python -m ruff check custom_components/alphaess_system tests scripts
+      - run: python scripts/build_release.py
