@@ -1,4 +1,4 @@
-# AlphaESS System — immediate portal control 0.4.0
+# AlphaESS System — immediate portal control 0.4.1
 
 One HA device for your master/follower system. Live readings come directly from the whole-home portal API; daily energy remains
 on the official OpenAPI. Charge, discharge and Stop use native portal one-off dispatch.
@@ -12,9 +12,9 @@ warnings remain. Existing API/portal login, assignments and entity IDs are kept.
    from previous tests; this integration does not change or disable them.
 2. Update through HACS from the branch/release you publish. Alternatively replace
    only `/config/custom_components/alphaess_system` with the component directory
-   from `alphaess-system-0.4.0-manual-install.zip` while HA is stopped. Do not replace
+   from `alphaess-system-0.4.1-manual-install.zip` while HA is stopped. Do not replace
    `/config` or `.storage`. Replacing the component folder removes unused old files.
-3. Restart HA and verify **0.4.0**. Keep the existing integration entry. Portal login
+3. Restart HA and verify **0.4.1**. Keep the existing integration entry. Portal login
    already configured in 0.2.x carries forward; otherwise use its three-dot menu →
    **Reconfigure** to add your portal email/password.
 4. The obsolete repair notice is cleared automatically. Old journal files are not
@@ -76,17 +76,18 @@ Latest cloud snapshots are labelled Latest, rather than instantaneous. Added:
 - Grid Export Power (15 min Rolling Average).
 
 Grid direction is split before averaging so import/export do not cancel. These
-are power means in W, not energy totals or billing counters. Each mean uses the
-newest valid distinct observation in each UTC minute over a sliding 900 seconds.
-Extra reads cannot overweight a minute. Missing, invalid, duplicate, out-of-order
-and future observations add nothing; measured zeroes count. No gap filling.
+are power means in W, not energy totals or billing counters. The rule is simple:
+average all valid distinct observations in the past 15 minutes. One reading is
+enough. Cached copies of the same observation count once. Missing/invalid readings
+are excluded, measured zeroes count, and gaps are not filled. There is no minimum
+count, warm-up delay, required time span or two-minute freshness gate. A small
+30-second clock-skew tolerance matches the latest-reading sensors.
 
-A mean is available at 12 samples spanning 720 seconds with the latest no more
-than 120 seconds old. Attributes expose sample_count, quality, span, age and
-sample_coverage_percent (count/15 capped at 100%, not continuous time coverage).
-A sliding window may intersect 16 minute buckets. States warm up after restart;
-insufficient/stale numeric means are unavailable. A local 30-second timer expires
-stale values during network backoff without making additional HTTP requests.
+The sensor is unavailable only when it has no valid observations in the window
+(or portal monitoring is not configured). Attributes show sample_count, span,
+age and observation times so your automation can apply its own requirements.
+A local 30-second timer expires old observations without extra cloud requests.
+History is memory-only; after restart the first valid reading produces a mean.
 
 Dispatch remains independent: 1-720 whole minutes, no 15-minute snapping. A saved
 Duration of 15 is just an input value; change it to 5, 7 or any valid whole minute.
@@ -98,7 +99,7 @@ For a household balance using SolaX, the AC-side relation is approximately:
 This requires matching site boundaries, coverage of all solar, aligned readings
 and allowance for conversion losses. Do not substitute AlphaESS's blind home or
 solar fields. No foreign entity is selected automatically in this release.
-See [rolling sensor details](docs/rolling-power-0.4.0.md).
+See [rolling sensor details](docs/rolling-power-0.4.1.md).
 
 ## What Control Status means
 

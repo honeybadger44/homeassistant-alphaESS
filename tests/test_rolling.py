@@ -10,7 +10,7 @@ def sample(at, grid=100, battery=-500):
 
 
 def test_import_export_split_before_averaging_does_not_cancel():
-    obj = RollingPower(started_at=0)
+    obj = RollingPower()
     for i in range(15):
         obj.add(sample(i * 60, grid=1000 if i % 2 == 0 else -1000), now=i * 60)
     assert obj.summary("grid_import", now=840)["mean"] == pytest.approx(8000 / 15)
@@ -19,17 +19,17 @@ def test_import_export_split_before_averaging_does_not_cancel():
     assert directional(None) == (None, None)
 
 
-def test_cached_duplicates_and_extra_reads_do_not_inflate_sample_count():
-    obj = RollingPower(started_at=0)
+def test_cached_duplicates_count_once_and_distinct_valid_readings_count():
+    obj = RollingPower()
     for _ in range(20):
         obj.add(sample(60), now=60)
     obj.add(sample(65, grid=200), now=65)
-    assert obj.summary("grid_import", now=65)["sample_count"] == 1
-    assert obj.summary("grid_import", now=65)["quality"] == "warming_up"
+    assert obj.summary("grid_import", now=65)["sample_count"] == 2
+    assert obj.summary("grid_import", now=65)["mean"] == 150
 
 
 def test_missing_values_are_not_zero_but_measured_zero_counts():
-    obj = RollingPower(started_at=0)
+    obj = RollingPower()
     for i in range(15):
         if i in (3, 6):
             continue
@@ -40,39 +40,55 @@ def test_missing_values_are_not_zero_but_measured_zero_counts():
     assert result["quality"] == "ready"
 
 
-def test_stale_and_insufficient_windows_are_unavailable():
-    obj = RollingPower(started_at=0)
+def test_stale_samples_still_contribute_until_they_leave_the_window():
+    obj = RollingPower()
     for i in range(15):
         obj.add(sample(i * 60), now=i * 60)
-    assert obj.summary("battery", now=970)["quality"] == "stale"
-    assert obj.summary("battery", now=970)["mean"] is None
+    assert obj.summary("battery", now=970)["quality"] == "ready"
+    assert obj.summary("battery", now=970)["mean"] == -500
     assert obj.summary("battery", now=1800)["sample_count"] == 0
+    assert obj.summary("battery", now=1800)["mean"] is None
 
 
-def test_reading_count_alone_cannot_bypass_required_time_span():
-    obj = RollingPower(started_at=0)
+def test_average_is_available_without_minimum_sample_count_or_span():
+    obj = RollingPower()
     for i in range(12):
         obj.add(sample(i * 60), now=i * 60)
     result = obj.summary("battery", now=660)
-    assert result["sample_count"] == 12 and result["mean"] is None
+    assert result["sample_count"] == 12 and result["mean"] == -500
 
 
-def test_bad_future_and_out_of_order_observations_are_ignored_per_metric():
-    obj = RollingPower(started_at=0)
+def test_valid_out_of_order_readings_count_but_invalid_and_future_do_not():
+    obj = RollingPower()
     obj.add(sample(120, grid=100), now=120)
     obj.add(sample(60, grid=100), now=120)
     obj.add(sample(240, grid=100), now=120)
     obj.add(sample(180, grid=float("nan"), battery=0), now=180)
-    assert obj.summary("grid_import", now=180)["sample_count"] == 1
-    assert obj.summary("battery", now=180)["sample_count"] == 2
+    assert obj.summary("grid_import", now=180)["sample_count"] == 2
+    assert obj.summary("battery", now=180)["sample_count"] == 3
 
 
 def test_restart_has_no_invented_history():
-    assert RollingPower(started_at=1000).summary("battery", now=1000)["quality"] == "warming_up"
+    assert RollingPower().summary("battery", now=1000)["quality"] == "no_data"
+
+
+def test_one_reading_immediately_produces_an_average_including_measured_zero():
+    obj = RollingPower()
+    obj.add(sample(1000, grid=0, battery=-1390), now=1000)
+    assert obj.summary("battery", now=1000)["mean"] == -1390
+    assert obj.summary("grid_import", now=1000)["mean"] == 0
+    assert obj.summary("grid_export", now=1000)["mean"] == 0
+
+
+def test_small_clock_difference_does_not_discard_every_reading():
+    obj = RollingPower()
+    obj.add(sample(1005), now=1000)
+    assert obj.summary("battery", now=1000)["mean"] == -500
+    assert obj.summary("battery", now=1000)["newest_age_seconds"] == 0
 
 
 def test_duplicate_observation_does_not_replace_value():
-    obj = RollingPower(started_at=0)
+    obj = RollingPower()
     for i in range(15):
         obj.add(sample(i * 60, grid=100), now=i * 60)
     obj.add(sample(840, grid=9999), now=850)
