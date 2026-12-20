@@ -19,7 +19,17 @@ def runtime():
     }
     api = MagicMock()
     api.entry, api.data = entry, {"battery_power": -2107, "soc": 61, "home_power": -1338, "daily_charge": 0.5}
-    return SimpleNamespace(portal=portal, coordinator=api)
+    grid = MagicMock()
+    grid.entry, grid.last_update_success = entry, True
+    grid.data = {
+        "grid_w": 0,
+        "phase_l1_w": -100,
+        "phase_l2_w": 50,
+        "phase_l3_w": 50,
+        "observed_at": datetime.now(UTC).isoformat(),
+        "timestamp_basis": "retrieved_at",
+    }
+    return SimpleNamespace(portal=portal, coordinator=api, grid=grid)
 
 
 def test_live_values_are_exact_site_values_without_sum_or_average():
@@ -56,12 +66,24 @@ def test_old_site_observation_is_not_published_as_live():
 
 def test_latest_directional_grid_sensors_split_before_any_average():
     obj = runtime()
-    obj.portal.data["grid_w"] = -500
+    obj.grid.data["grid_w"] = -500
     assert Reading(obj, "grid_import_power").native_value == 0
     assert Reading(obj, "grid_export_power").native_value == 500
-    obj.portal.data["grid_w"] = None
+    obj.grid.data["grid_w"] = None
     assert Reading(obj, "grid_import_power").native_value is None
     assert Reading(obj, "grid_export_power").native_value is None
+
+
+def test_grid_uses_master_phase_total_independently_of_portal():
+    obj = runtime()
+    obj.portal.data["grid_w"] = 9999
+    obj.grid.data["grid_w"] = -8
+    reading = Reading(obj, "grid_export_power")
+    assert reading.native_value == 8 and reading.coordinator is obj.grid
+    assert reading.extra_state_attributes["measurement_source"] == "official_master_phase_sum"
+    obj.grid.last_update_success = False
+    assert not reading.available
+    assert Reading(obj, "battery_power").available
 
 
 async def test_official_api_only_polls_daily_counters_not_individual_power():

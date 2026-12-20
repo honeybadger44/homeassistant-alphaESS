@@ -20,6 +20,7 @@ LIVE_FIELDS = {
     "grid_import_power": "grid_w",
     "grid_export_power": "grid_w",
 }
+GRID_FIELDS = {"grid_power", "grid_import_power", "grid_export_power"}
 
 METRICS = {
     "soc": ("Battery SOC", "%", SensorDeviceClass.BATTERY),
@@ -87,7 +88,8 @@ class PortalStatus(SystemEntity, SensorEntity):
 class Reading(SystemEntity, SensorEntity):
     def __init__(self, runtime, key):
         name, unit, device_class = METRICS[key]
-        coordinator = runtime.portal if key in LIVE_FIELDS and runtime.portal is not None else runtime.coordinator
+        self.source = getattr(runtime, "grid", None) if key in GRID_FIELDS else runtime.portal
+        coordinator = self.source if key in LIVE_FIELDS and self.source is not None else runtime.coordinator
         super().__init__(coordinator, key, name)
         self.runtime = runtime
         self._attr_native_unit_of_measurement = unit
@@ -103,9 +105,9 @@ class Reading(SystemEntity, SensorEntity):
     @property
     def native_value(self):
         if self.key in LIVE_FIELDS:
-            if self.runtime.portal is None:
+            if self.source is None:
                 return None
-            value = numeric((self.runtime.portal.data or {}).get(LIVE_FIELDS[self.key]))
+            value = numeric((self.source.data or {}).get(LIVE_FIELDS[self.key]))
             if self.key in ("grid_import_power", "grid_export_power"):
                 return directional(value)[0 if self.key == "grid_import_power" else 1]
             return None if self.key == "home_power" and value is not None and value < 0 else value
@@ -119,7 +121,7 @@ class Reading(SystemEntity, SensorEntity):
     def available(self):
         if self.key == "capacity":
             return self.native_value is not None
-        if self.key in LIVE_FIELDS and self.runtime.portal is None:
+        if self.key in LIVE_FIELDS and self.source is None:
             return False
         if self.key in LIVE_FIELDS:
             try:
@@ -134,7 +136,22 @@ class Reading(SystemEntity, SensorEntity):
     def extra_state_attributes(self):
         if self.key in LIVE_FIELDS:
             return {
-                "measurement_source": "portal_whole_home",
+                "measurement_source": "official_master_phase_sum" if self.key in GRID_FIELDS else "portal_whole_home",
+                **(
+                    {
+                        key: (self.coordinator.data or {}).get(key)
+                        for key in (
+                            "phase_l1_w",
+                            "phase_l2_w",
+                            "phase_l3_w",
+                            "reported_grid_w",
+                            "reported_net_difference_w",
+                            "timestamp_basis",
+                        )
+                    }
+                    if self.key in GRID_FIELDS
+                    else {}
+                ),
                 "observed_at": (self.coordinator.data or {}).get("observed_at"),
                 **(
                     {"measurement_note": "Vendor home consumption may be incomplete while solar is unmetered"}
@@ -154,12 +171,13 @@ class RollingReading(SystemEntity, SensorEntity):
     _attr_suggested_display_precision = 1
 
     def __init__(self, runtime, key, name):
+        source = getattr(runtime, "grid", None) if key in {"grid_import", "grid_export"} else runtime.portal
         super().__init__(
-            runtime.portal if runtime.portal is not None else runtime.coordinator,
+            source if source is not None else runtime.coordinator,
             key + "_power_15m",
             name + " (15 min Rolling Average)",
         )
-        self.portal = runtime.portal
+        self.portal = source
         self.metric = key
 
     def _summary(self):
@@ -187,7 +205,13 @@ class RollingReading(SystemEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self):
-        return {key: value for key, value in self._summary().items() if key != "mean"}
+        return {
+            **{key: value for key, value in self._summary().items() if key != "mean"},
+            "measurement_source": "official_master_phase_sum"
+            if self.metric in {"grid_import", "grid_export"}
+            else "portal_whole_home",
+            "timestamp_basis": "retrieved_at" if self.metric in {"grid_import", "grid_export"} else "observed_at",
+        }
 
 
 class Status(SystemEntity, SensorEntity):

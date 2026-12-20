@@ -39,4 +39,5 @@ async def async_get_config_entry_diagnostics(hass, entry):
         "site_scope": entry.data.get("site_scope"),
         "execution_confirmed": getattr(controller, "execution_confirmed", False),
         "portal": portal_diagnostics(getattr(runtime, "portal", None)),
+        "grid": {key:(runtime.grid.data or {}).get(key) for key in ("grid_w","phase_l1_w","phase_l2_w","phase_l3_w","reported_grid_w","reported_net_difference_w","observed_at","timestamp_basis")} if getattr(runtime,"grid",None) is not None else None,
     }

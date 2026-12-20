@@ -117,6 +117,7 @@ async def test_startup_keeps_openapi_loaded_when_portal_refresh_fails():
         entry_id="entry",
         options={},
         async_create_background_task=background,
+        async_on_unload=MagicMock(),
     )
     hass = MagicMock()
     hass.data = {}
@@ -135,7 +136,7 @@ async def test_startup_keeps_openapi_loaded_when_portal_refresh_fails():
         assert await async_setup_entry(hass, entry)
     assert hass.data["alphaess_system"]["entry"].portal is portal.return_value
     official.return_value.async_refresh.assert_awaited_once()
-    assert events == ["entities", "portal_background"]
+    assert events == ["entities", "portal_background", "portal_background"]
 
 
 async def test_portal_auth_failure_starts_portal_reauth_only_once():

@@ -9,6 +9,7 @@ from .actions import DEFAULTS, register
 from .api import ApiClient
 from .coordinator import Coordinator
 from .dispatch import Controller
+from .grid import GridCoordinator
 from .model import DOMAIN
 from .portal import PortalClient
 from .portal_monitor import PortalMonitor
@@ -22,6 +23,7 @@ class Runtime:
     controller: Controller
     settings: dict
     portal: PortalMonitor | None = None
+    grid: GridCoordinator | None = None
 
 
 async def async_setup_entry(hass, entry):
@@ -30,6 +32,7 @@ async def async_setup_entry(hass, entry):
     client = ApiClient(async_get_clientsession(hass), entry.data["app_id"], entry.data["app_secret"])
     coordinator = Coordinator(hass, entry, client)
     await coordinator.async_refresh()
+    grid = GridCoordinator(hass, entry, client)
     portal = None
     if entry.data.get("portal_username") and entry.data.get("portal_password"):
 
@@ -53,12 +56,13 @@ async def async_setup_entry(hass, entry):
     controller = Controller(portal, persist_action, record=entry.data.get("portal_action"))
     if portal is not None:
         portal.controller = controller
-    runtime = Runtime(coordinator, controller, {k: entry.options.get(k, v) for k, v in DEFAULTS.items()}, portal)
+    runtime = Runtime(coordinator, controller, {k: entry.options.get(k, v) for k, v in DEFAULTS.items()}, portal, grid)
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = runtime
     register(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     if portal is not None:
         entry.async_create_background_task(hass, portal.async_refresh(), "AlphaESS portal initial refresh")
+    entry.async_create_background_task(hass, grid.async_refresh(), "AlphaESS phase meter initial refresh")
     return True
 
 

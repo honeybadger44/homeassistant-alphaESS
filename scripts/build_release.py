@@ -14,6 +14,7 @@ RUNTIME_FILES = (
     "button.py",
     "config_flow.py",
     "dispatch.py",
+    "grid.py",
     "coordinator.py",
     "diagnostics.py",
     "entity.py",

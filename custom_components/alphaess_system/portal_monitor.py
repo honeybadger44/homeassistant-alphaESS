@@ -90,5 +90,5 @@ class PortalMonitor(DataUpdateCoordinator):
         self.health, self.failures = "connected", 0
         self.last_success = now
         self.update_interval = timedelta(seconds=60)
-        self.rolling.add(result, now=now.timestamp())
+        self.rolling.add({"observed_at":result.get("observed_at"),"battery_w":result.get("battery_w")}, now=now.timestamp())
         return result

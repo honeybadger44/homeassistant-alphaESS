@@ -27,8 +27,6 @@ async def test_new_setup_stores_api_credentials_and_roles_without_writes():
     assert result["data"]["master"] == "M" and result["title"] == "AlphaESS System"
 
 
-
-
 def test_all_entities_share_one_device_and_no_follower_controls():
     from custom_components.alphaess_system.entity import SystemEntity
 
@@ -133,7 +131,11 @@ async def test_upgrade_clears_obsolete_repair_without_loading_old_journal():
     from custom_components.alphaess_system import async_setup_entry
 
     entry = SimpleNamespace(
-        data={"app_id": "test", "app_secret": "synthetic", "master": "M", "follower": "F"}, entry_id="entry", options={}
+        data={"app_id": "test", "app_secret": "synthetic", "master": "M", "follower": "F"},
+        entry_id="entry",
+        options={},
+        async_on_unload=MagicMock(),
+        async_create_background_task=lambda hass, coro, name: coro.close(),
     )
     hass = MagicMock()
     hass.data = {}
