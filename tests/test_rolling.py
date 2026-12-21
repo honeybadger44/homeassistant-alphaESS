@@ -103,16 +103,19 @@ def test_dispatch_supports_seven_minutes_without_rounding():
     assert INPUTS["duration"][2:] == (1, 720, 1)
 
 
-async def test_entity_local_timer_expires_mean_without_polling_cloud():
+@pytest.mark.parametrize("metric", ["battery", "grid_import", "grid_export"])
+async def test_entity_local_timer_runs_on_loop_without_polling_cloud(metric):
     from datetime import timedelta
     from types import SimpleNamespace
     from unittest.mock import AsyncMock, MagicMock, patch
+
+    from homeassistant.core import HassJob, HassJobType
 
     from custom_components.alphaess_system.sensor import RollingReading
 
     monitor = MagicMock()
     monitor.entry = SimpleNamespace(data={"master": "M", "follower": "F"})
-    obj = RollingReading(SimpleNamespace(portal=monitor), "battery", "Net Battery Power")
+    obj = RollingReading(SimpleNamespace(portal=monitor, grid=monitor), metric, "Power")
     obj.hass = MagicMock()
     obj.async_on_remove = MagicMock()
     obj.async_write_ha_state = MagicMock()
@@ -122,7 +125,10 @@ async def test_entity_local_timer_expires_mean_without_polling_cloud():
     ):
         await obj.async_added_to_hass()
     assert timer.call_args.args[2] == timedelta(seconds=30)
+    # HA schedules undecorated synchronous functions in its executor. Calling
+    # async_write_ha_state there raises a thread-safety error on every tick.
+    assert HassJob(timer.call_args.args[1]).job_type is HassJobType.Callback
     timer.call_args.args[1](None)
     obj.async_write_ha_state.assert_called_once()
     monitor.async_request_refresh.assert_not_called()
-    obj.async_on_remove.assert_called_once()
+    obj.async_on_remove.assert_called_once_with(timer.return_value)

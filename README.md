@@ -1,4 +1,13 @@
-# AlphaESS System - phase-net grid telemetry 0.5.0
+# AlphaESS System - phase-net grid telemetry 0.5.2
+
+0.5.2 includes the rolling-average timer fix from 0.5.1 and adds local expiry
+updates for latest readings. Home/solar readings are labelled AlphaESS-reported,
+classified as diagnostics and disabled by default for new installations; existing
+enabled entities stay enabled. Historical control attributes now use `last_request_*`.
+
+0.5.1 fixed the rolling-average timer running state updates in a worker thread,
+which caused repeated thread-safety warnings and exceptions. Timer updates now
+run on HA's event loop. Polling rates and rolling-average calculations are unchanged.
 
 One HA device for your master/follower system. Grid power comes from the master's
 three official-API phase measurements, algebraically summed before splitting
@@ -13,9 +22,9 @@ assignments, entity IDs and history are preserved.
    from previous tests; this integration does not change or disable them.
 2. Update through HACS from the branch/release you publish. Alternatively replace
    only `/config/custom_components/alphaess_system` with the component directory
-   from `alphaess-system-0.5.0-manual-install.zip` while HA is stopped. Do not replace
+   from `alphaess-system-0.5.2-manual-install.zip` while HA is stopped. Do not replace
    `/config` or `.storage`. Replacing the component folder removes unused old files.
-3. Restart HA and verify **0.5.0**. Keep the existing integration entry. Portal login
+3. Restart HA and verify **0.5.2**. Keep the existing integration entry. Portal login
    already configured in 0.2.x carries forward; otherwise use its three-dot menu →
    **Reconfigure** to add your portal email/password.
 4. The obsolete repair notice is cleared automatically. Old journal files are not
@@ -88,6 +97,14 @@ The sensor is unavailable only when it has no valid observations in the window
 (or portal monitoring is not configured). Attributes show sample_count, span,
 age and observation times so your automation can apply its own requirements.
 A local 30-second timer expires old observations without extra cloud requests.
+Latest readings also re-check their existing three-minute freshness limit locally
+every 30 seconds, so they become unavailable even while polling stalls or backs off.
+Grid measurements use retrieval time because OpenAPI supplies no observation time;
+this cannot detect an old snapshot served successfully by the vendor.
+
+AlphaESS-reported Home Power and Solar Power are incomplete for this installation's
+separate SolaX solar. They are optional diagnostics, not independent whole-house
+measurements. Their existing unique IDs and entity IDs are preserved.
 History is memory-only; after restart the first valid reading produces a mean.
 
 Dispatch remains independent: 1-720 whole minutes, no 15-minute snapping. A saved
@@ -119,6 +136,13 @@ See [rolling sensor details](docs/rolling-power-0.5.0.md).
 
 HTTP success alone does not set execution confirmation. The entity exposes
 observed battery W, working mode, requested limits, verification and safe errors.
+Historical request details use `last_request_action`, `last_request_at_epoch`,
+`last_request_end_epoch`, `last_request_target_soc`, `last_request_power_w` and
+`last_request_phase`. They may remain populated while idle. These replace the old
+`action`, `requested_at_epoch`, `requested_end_epoch`, `target_soc` and
+`requested_power_w` attributes; update any templates using those attribute names.
+`dispatching`, `dispatch_action` and `observed_at` describe the latest observation;
+`execution_confirmed` refers to current execution, not historical success.
 Mode reads are observational; a non-auth settings outage leaves mode unknown
 without preventing Stop based on fresh dispatch data.
 

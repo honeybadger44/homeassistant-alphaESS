@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import EntityCategory
+from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_time_interval
 
 from .diagnostics import portal_diagnostics
@@ -28,8 +29,8 @@ METRICS = {
     "grid_power": ("Net Grid Power (Latest)", "W", SensorDeviceClass.POWER),
     "grid_import_power": ("Grid Import Power (Latest)", "W", SensorDeviceClass.POWER),
     "grid_export_power": ("Grid Export Power (Latest)", "W", SensorDeviceClass.POWER),
-    "home_power": ("Home Power", "W", SensorDeviceClass.POWER),
-    "solar_power": ("Solar Power", "W", SensorDeviceClass.POWER),
+    "home_power": ("AlphaESS-reported Home Power", "W", SensorDeviceClass.POWER),
+    "solar_power": ("AlphaESS-reported Solar Power", "W", SensorDeviceClass.POWER),
     "capacity": ("Installed Capacity", "kWh", SensorDeviceClass.ENERGY_STORAGE),
     "daily_solar": ("Daily Solar Generation", "kWh", SensorDeviceClass.ENERGY),
     "daily_import": ("Daily Grid Import", "kWh", SensorDeviceClass.ENERGY),
@@ -94,6 +95,9 @@ class Reading(SystemEntity, SensorEntity):
         self.runtime = runtime
         self._attr_native_unit_of_measurement = unit
         self._attr_device_class = device_class
+        if key in {"home_power", "solar_power"}:
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+            self._attr_entity_registry_enabled_default = False
         self._attr_state_class = (
             SensorStateClass.TOTAL_INCREASING
             if key in ENERGY
@@ -101,6 +105,19 @@ class Reading(SystemEntity, SensorEntity):
             if key != "capacity"
             else None
         )
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        if self.key in LIVE_FIELDS:
+            # Re-evaluate freshness even if polling stalls or backs off.
+            self.async_on_remove(
+                async_track_time_interval(self.hass, self._async_update_freshness, timedelta(seconds=30))
+            )
+
+    @callback
+    def _async_update_freshness(self, now: datetime) -> None:
+        """Expire old latest readings locally, without requesting cloud data."""
+        self.async_write_ha_state()
 
     @property
     def native_value(self):
@@ -154,8 +171,8 @@ class Reading(SystemEntity, SensorEntity):
                 ),
                 "observed_at": (self.coordinator.data or {}).get("observed_at"),
                 **(
-                    {"measurement_note": "Vendor home consumption may be incomplete while solar is unmetered"}
-                    if self.key == "home_power"
+                    {"measurement_note": "AlphaESS does not meter the separate SolaX solar; not a complete household reading"}
+                    if self.key in {"home_power", "solar_power"}
                     else {}
                 ),
             }
@@ -192,8 +209,13 @@ class RollingReading(SystemEntity, SensorEntity):
         # Expire historical windows even while network polling is backing off.
         # This only updates local entity state; it never requests cloud data.
         self.async_on_remove(
-            async_track_time_interval(self.hass, lambda now: self.async_write_ha_state(), timedelta(seconds=30))
+            async_track_time_interval(self.hass, self._async_update_window, timedelta(seconds=30))
         )
+
+    @callback
+    def _async_update_window(self, now: datetime) -> None:
+        """Refresh local window state on HA's event loop, never its executor."""
+        self.async_write_ha_state()
 
     @property
     def native_value(self):
@@ -234,14 +256,18 @@ class Status(SystemEntity, SensorEntity):
         controller = self.runtime.controller
         record = controller.record
         return {
-            "action": record.get("action"),
-            "requested_at_epoch": record.get("start"),
-            "requested_end_epoch": record.get("end"),
-            "target_soc": record.get("target_soc"),
-            "requested_power_w": record.get("power"),
+            "last_request_action": record.get("action"),
+            "last_request_at_epoch": record.get("start"),
+            "last_request_end_epoch": record.get("end"),
+            "last_request_target_soc": record.get("target_soc"),
+            "last_request_power_w": record.get("power"),
+            "last_request_phase": record.get("phase"),
             "last_error": controller.error,
             "execution_confirmed": controller.execution_confirmed,
             "normal_mode_verified": controller.mode_verified,
+            "observed_at": (controller.latest or {}).get("observed_at"),
+            "dispatching": (controller.latest or {}).get("dispatching"),
+            "dispatch_action": (controller.latest or {}).get("dispatch_action"),
             "working_mode": (controller.latest or {}).get("working_mode"),
             "battery_power_w": (controller.latest or {}).get("battery_w"),
         }
