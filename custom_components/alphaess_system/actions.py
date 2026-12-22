@@ -53,7 +53,7 @@ def register(hass):
     schema = vol.Schema(
         {
             vol.Optional("config_entry_id"): cv.string,
-            vol.Optional("power"): vol.All(int, vol.Range(min=1, max=5000)),
+            vol.Optional("power"): vol.All(int, vol.Range(min=1, max=10000)),
             vol.Optional("duration"): vol.All(int, vol.Range(min=1, max=720)),
             vol.Optional("target_soc"): vol.All(vol.Coerce(float), vol.Range(min=10, max=100)),
         }

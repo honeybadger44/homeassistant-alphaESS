@@ -42,7 +42,7 @@ Set the local inputs and use **Start Charge**, **Start Discharge**, or
 
 | Input | Meaning |
 | --- | --- |
-| Charge/Discharge Power | Whole battery W; 1–5000 W software cap |
+| Charge/Discharge Power | Whole battery W; 1–10000 W pair-level portal command range |
 | Duration | 1–720 whole minutes from now; no 15-minute snapping |
 | Charge Target SOC | Upper charge cutoff, 10–100% |
 | Discharge Target SOC | Lower discharge cutoff, 10–100% |

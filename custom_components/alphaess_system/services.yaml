@@ -14,11 +14,11 @@
       },
       "power": {
         "name": "Battery power",
-        "description": "Battery power in whole watts; 5000 W software cap. Discharge power is not a promised net grid export.",
+        "description": "Battery power in whole watts; 10000 W software cap. Discharge power is not a promised net grid export.",
         "selector": {
           "number": {
             "min": 1,
-            "max": 5000,
+            "max": 10000,
             "step": 1,
             "unit_of_measurement": "W",
             "mode": "box"
@@ -67,11 +67,11 @@
       },
       "power": {
         "name": "Battery power",
-        "description": "Battery power in whole watts; 5000 W software cap. Discharge power is not a promised net grid export.",
+        "description": "Battery power in whole watts; 10000 W software cap. Discharge power is not a promised net grid export.",
         "selector": {
           "number": {
             "min": 1,
-            "max": 5000,
+            "max": 10000,
             "step": 1,
             "unit_of_measurement": "W",
             "mode": "box"
@@ -147,11 +147,11 @@
       },
       "power": {
         "name": "Battery power",
-        "description": "Battery power in whole watts; 5000 W software cap. Discharge power is not a promised net grid export.",
+        "description": "Battery power in whole watts; 10000 W software cap. Discharge power is not a promised net grid export.",
         "selector": {
           "number": {
             "min": 1,
-            "max": 5000,
+            "max": 10000,
             "step": 1,
             "unit_of_measurement": "W",
             "mode": "box"

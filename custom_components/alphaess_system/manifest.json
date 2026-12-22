@@ -10,5 +10,5 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/honeybadger44/homeassistant-alphaESS/issues",
   "requirements": [],
-  "version": "0.5.2"
+  "version": "0.5.3"
 }

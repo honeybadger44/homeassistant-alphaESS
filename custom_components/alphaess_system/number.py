@@ -11,8 +11,8 @@ from .model import DOMAIN
 
 INPUTS = {
     "duration": ("Duration", "min", 1, 720, 1),
-    "charge_power": ("Charge Power", "W", 1, 5000, 1),
-    "discharge_power": ("Discharge Power", "W", 1, 5000, 1),
+    "charge_power": ("Charge Power", "W", 1, 10000, 1),
+    "discharge_power": ("Discharge Power", "W", 1, 10000, 1),
     "charge_soc": ("Charge Target SOC", "%", 10, 100, 1),
     "discharge_soc": ("Discharge Target SOC", "%", 10, 100, 1),
 }

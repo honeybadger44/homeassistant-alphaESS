@@ -46,6 +46,36 @@ def test_exact_immediate_payload_and_no_quarter_hour(action, strategy):
     assert build_request(action, 500, 5, 90) == {"strategy": strategy, "power": 500, "duration": 5, "targetSoc": 90}
 
 
+@pytest.mark.parametrize("action", ["charge", "discharge"])
+def test_portal_dispatch_supports_combined_ten_kw_system(action):
+    assert build_request(action, 10000, 15, 80)["power"] == 10000
+    with pytest.raises(ValueError):
+        build_request(action, 10001, 15, 80)
+
+def test_portal_service_and_local_inputs_expose_same_ten_kw_limit():
+    from unittest.mock import MagicMock
+
+    import voluptuous as vol
+
+    from custom_components.alphaess_system.actions import register
+    from custom_components.alphaess_system.number import INPUTS
+
+    hass = MagicMock()
+    hass.services.has_service.return_value = False
+    register(hass)
+    for call in hass.services.async_register.call_args_list:
+        if call.args[1] not in ("charge", "discharge", "preview"):
+            continue
+        values = {"power": 10000, "duration": 15, "target_soc": 80}
+        if call.args[1] == "preview":
+            values["action"] = "charge"
+        assert call.kwargs["schema"](values)["power"] == 10000
+        with pytest.raises(vol.Invalid):
+            call.kwargs["schema"]({**values, "power": 10001})
+    assert INPUTS["charge_power"][3] == 10000
+    assert INPUTS["discharge_power"][3] == 10000
+
+
 @pytest.mark.parametrize(
     "power,duration,soc",
     [(True, 5, 90), (0, 5, 90), (500, 0, 90), (500, 5.5, 90), (500, 5, 101), (float("nan"), 5, 90)],

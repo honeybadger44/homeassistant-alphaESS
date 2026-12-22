@@ -11,8 +11,8 @@ from .portal import PortalError
 def build_request(action, power, duration, target_soc):
     if action not in ("charge", "discharge"):
         raise ValueError("Choose charge or discharge")
-    if type(power) is not int or not 1 <= power <= 5000:
-        raise ValueError("Choose whole watts from 1 to 5000 (software cap)")
+    if type(power) is not int or not 1 <= power <= 10000:
+        raise ValueError("Choose whole watts from 1 to 10000 (software cap)")
     if type(duration) is not int or not 1 <= duration <= 720:
         raise ValueError("Choose 1 to 720 whole minutes")
     if type(target_soc) not in (int, float) or not math.isfinite(target_soc) or not 10 <= target_soc <= 100:
